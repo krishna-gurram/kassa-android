@@ -13,6 +13,9 @@ package app.kassa.money.domain
  *
  * Income, balance corrections (ADJUST_IN, ADJUST_OUT) and every other transfer are never touched: only the entry a
  * `loan_payments` row names as its principal can change, and only a TRANSFER does.
+ *
+ * Refunds ([TxKind.REFUND]) are the other thing spending reads differently: each comes back as an EXPENSE in its category with
+ * a share of minus its amount ([RefundRules.asSpending]), so every spending figure is net of refunds and none is income.
  */
 object CountedSpending {
     /** Whether [payment]'s principal counts as spending: the payment's own choice when it made one, else the loan's. */
@@ -41,11 +44,13 @@ object CountedSpending {
      */
     fun apply(transactions: List<Transaction>, payments: List<LoanPayment>, terms: Map<Long, LoanTerms>, categories: List<Category>): List<Transaction> {
         val counted = payments.filter { it.principalEntryId != null && counts(it, terms[it.accountId]) }.associateBy { it.principalEntryId!! }
-        if (counted.isEmpty()) return transactions
-        val byId = transactions.associateBy { it.id }
+        if (counted.isEmpty() && transactions.none { it.kind == TxKind.REFUND }) return transactions
+        val byId: Map<Long, Transaction> = if (counted.isEmpty()) emptyMap() else transactions.associateBy { it.id }
         return transactions.map { t ->
             val payment = counted[t.id]
-            if (payment == null || t.kind != TxKind.TRANSFER) t
+            // A refund counts against spending in its category on its own date, never as income (see RefundRules).
+            if (t.kind == TxKind.REFUND) RefundRules.asSpending(t)
+            else if (payment == null || t.kind != TxKind.TRANSFER) t
             else {
                 val interest = payment.interestEntryId?.let { byId[it] }
                 val category = principalCategory(payment, terms[payment.accountId], interest, categories)

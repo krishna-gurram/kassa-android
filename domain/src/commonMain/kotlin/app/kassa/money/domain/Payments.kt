@@ -117,9 +117,9 @@ object CardPageRules {
     fun charges(cardId: Long, list: List<Transaction>): Long =
         list.filter { it.kind == TxKind.EXPENSE && it.accountId == cardId }.sumOf { it.amount }
 
-    /** What was paid or refunded onto the card in [list]: transfers in and income. */
+    /** What was paid or refunded onto the card in [list]: transfers in, income and refunds. */
     fun credits(cardId: Long, list: List<Transaction>): Long =
-        list.filter { it.toAccountId == cardId || (it.kind == TxKind.INCOME && it.accountId == cardId) }.sumOf { it.amount }
+        list.filter { it.toAccountId == cardId || ((it.kind == TxKind.INCOME || it.kind == TxKind.REFUND) && it.accountId == cardId) }.sumOf { it.amount }
 }
 
 /** What the person payment sheet offers and refuses. A payment is a PERSON_IN or PERSON_OUT entry on one of your accounts. */
