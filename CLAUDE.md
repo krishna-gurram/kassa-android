@@ -213,7 +213,7 @@ first and upgrades over it, so a bad migration fails the build instead of reachi
   or `ZoneId.systemDefault()` in a long-lived object.
 - **FLAG_SECURE** is set on the window while App lock or Hide balances is on (reactive, all Android versions), so recents
   thumbnails and screenshots never show balances. Screenshots are blocked while it is set.
-- **Typed input survives recreation:** `EntryState` has a saver (`EntryState.saver`), the first-run account form and the pay-card
+- **Typed input survives recreation:** `EntryState` and `RefundState` have savers (`EntryState.saver`, `RefundState.saver`), the first-run account form and the pay-card
   and loan-payment sheets use `rememberSaveable` (`AccountFormSaver`, `LoanPaymentFormSaver`), and which sheet is open lives in
   `NavViewModel` (`AppController` only forwards to it). The trade, holding, person payment, add and edit person, balance
   correction, add terms (`LoanFormSaver`) and loan details (`LoanDetailsFormSaver`) sheets do too, and the Import page's confirm
@@ -287,9 +287,9 @@ writing a new control, find the existing one; if it doesn't fit, change it rathe
   a hardcoded `Locale`, or a month name glued to a year; whole dates use `ofLocalizedDate`. No ordinals ("5th") or other
   English-only grammar in new copy.
 - Amounts `AmountField`, names `NameField`, short numbers `DigitsField` (`ui/common/Fields.kt`); the entry and bill
-  pages use `NumberPad`, whose rows are a fixed `KEY_HEIGHT`: both pages lay out through `ui/entry/EntryBody.kt` (`EntryBody`), so the pad
-  keeps its full height and the form above it scrolls, and while the note is typed its suggestions are one sideways row of 48dp pills
-  just above the keyboard (`NoteSuggestionRow`; the page's `imePadding` places it).
+  pages use `NumberPad`, whose rows are a fixed `KEY_HEIGHT`: the entry, refund and bill pages lay out through `ui/entry/EntryBody.kt`
+  (`EntryBody`), so the pad keeps its full height and the form above it scrolls, and while the note is typed its suggestions are one sideways
+  row of 48dp pills just above the keyboard (`NoteSuggestionRow`; the page's `imePadding` places it).
 - Categories: one picker everywhere (`ui/common/CategoryPicker.kt`). `CategoryPickerPanel` (search, icon grid) and
   `SubcategoryPickerPanel` ("No subcategory", subcategories, "+ New") hold no state about what is being edited: the caller
   passes what is picked and gets the id back. Add entry and the bill page put them on their own state (`EntryState`
@@ -320,7 +320,15 @@ statement date itself starts the next cycle. A due day is clamped to the month's
 Payable.
 
 ## Entries
-The entry page edits only expenses, income and transfers. Buys and sales open the trade sheet (their shares and
+The entry page edits only expenses, income and transfers (refunds have their own page, see Refunds). At rest it shows the kind chips, the
+big amount, ONE row of three tiles (Category, Paid with or Into, Date; From, To and Date for a transfer; compact `Tile`s: a small label
+over one value, Today/Yesterday/the date), ONE row with the note (`NoteButton`, flexible) and a compact `SplitButton` ("Split", "Split · 3"
+once shared, you included), then the full-height pad and one primary button that names the action ("Add expense", "Add income", "Add
+transfer", "Record card payment" when paying a card, "Save" when editing; "Next: ..." while something required is missing). Tapping the
+note hides the pad and tiles: one summary line ("<category> · <account> · <date>" left, the amount right), the note field focused at the
+top with Done (`NoteEditor`), and the suggestions as a sideways chip row just above the keyboard (`NoteSuggestionRow`); Done, back or
+dismissing the keyboard (`ClosesWithKeyboard`) brings the pad back. The bill page uses the same tiles, `NoteButton` and `NoteEditor` for its
+name. Buys and sales open the trade sheet (their shares and
 price live in `trades`; trades from before database v7 have none and only their date can change), payments to or
 from a person open the payment sheet, and any entry that belongs to a loan payment (looked up in `loan_payments`
 first, whatever its kind) opens the loan payment sheet. `AppController.openEntry` routes each kind; never send another kind to the entry page.
@@ -420,17 +428,35 @@ by iOS through `LedgerView`.
 - **Picker** (`RefundPicking.candidates`): expenses not fully refunded with at least the typed amount left; by default the refund's account
   (when one is picked) and the 60 days up to its date, a chip for every account and any date; best match by shared note words
   (`Repeats.key`, no brand recognised), then closest amount left, newest, id; search as Activity's (`SearchText`); a count of the fully
-  refunded ones left out. Picking prefills category, subcategory and (blank) note; never the account. "Add refund" from a purchase starts
-  with its account (the person's own data).
-- The rules are UI-agnostic (a separate refund page is planned) and every figure reaches iOS through `LedgerView`.
-- **Android UI:** the entry page has a fourth kind chip, Refund (Expense, Income, Refund, Transfer). A refund shows Reduces (category),
-  Credited to, Date, the note, a "Refund for" line (`LineRow`, the same piece as the Split line) that opens the picker in the bottom panel
-  (`Field.PURCHASE`, `PurchasePanel`, as the category and account pickers are panels), Full/Partial above the pad when linked, and "What
-  changes" (category month before and after, balance or what is owed, "Not counted as income."; no before/after while hidden). An edited
+  refunded ones left out. `candidates` is the ranked, account-scoped list; the refund page's picker uses `RefundPicking.recent` (below).
+  Picking a purchase brings its category, note and account: the person's own data, changeable, as the owner approved for the refund page;
+  with no purchase nothing is preselected.
+- Every figure reaches iOS through `LedgerView`. The refund page's own rules are `RefundForm` (who the money went back to, the account
+  "Credited to" starts with, the category it reduces, Full, what is still needed: category, then account, then amount) and
+  `RefundPicking.recent` (its picker) and `RefundRules.preview` (What changes), all in `RefundRules.kt` with JVM tests.
+- **Android UI: a refund has its own page** (`Page.Refund(RefundStart)`, `ui/entry/RefundPage.kt`, full screen like the entry page). The
+  entry page's Refund chip (Expense, Income, Refund, Transfer; a new entry only) puts it in the entry page's place (`NavViewModel.replaceTop`,
+  `AppController.refundInstead`, carrying the typed amount), and the picker's other chips go back the same way (`entryInstead`,
+  `EntryPreset.amount`). It opens on the **purchase picker**: search, "No purchase logged" (a dashed row) first, then RECENT PURCHASES
+  (`RefundPicking.recent`: the last 60 days on every account, newest first; a search reaches every purchase loaded; fully refunded ones are
+  hidden). A row is "<date> · <account>" (or "Paid by <name>"), "split, your share X" when split and "X left" once partly refunded, with the
+  whole amount charged on the right. Picking one opens **the form**: the purchase card ("<date> · <category> · paid X[, your share Y]") with
+  Change (back to the picker), the amount in green (it starts as what is left), Full · <left> / Partial, two tiles (Credited to, the
+  purchase's account and changeable, or "Went back to <payer>" for a purchase someone else paid; Date), ONE "What changes" line ("<category>
+  · <month>  before → after"; no arrow or figures while hidden) that opens to the details (your share, each person's "owes you less" part or
+  "You owe <payer> less", the account's balance or what is owed before → after, "Not counted as income.", over-refund note), the full pad and
+  Save refund. No category or note fields: both come from the purchase (a purchase with no category shows Reduces). **"No purchase logged"**
+  opens the form with the amount, Reduces (category picker), Credited to (nothing preselected) and Date tiles, a Note row, "Lowers
+  <category> for <month>. Not counted as income.", the pad, and Next until everything is set, then Save refund. An expense's "Add refund"
+  (its Refunds panel) opens the form with it picked (Full filled once); a refund opened anywhere goes there too (`AppController.openEntry`
+  routes REFUND to `Page.Refund(RefundStart(editing))`) to edit or delete. Back: from the form of a new refund to the picker, from a picker
+  reached by Change to the form. The tiles open the entry page's panels (category, `AccountPickerPanel`, `DatePickerPanel`), and the note
+  types as on the entry page. State is `RefundState` (`ui/entry/RefundState.kt`, with `RefundState.saver`; the purchase is read again from
+  its id after recreation, and a purchase that is gone leaves the refund without one). The page has the eye (it shows balances). An edited
   expense has a Refunds line that opens `RefundsPanel` (net cost, a bar unless hidden, paid, each refund, Add refund as a `SecondaryButton`).
   Activity: refund rows green with a plus and a return arrow; a purchase with refunds shows its net cost in ink with "<category> · paid X, Y
-  refunded". Strings are `strings_entry.xml` (`entry_refund_*`). Files: `ui/entry/RefundParts.kt`, `EntryState` (refundOfId, forPurchase,
-  everything), `EntryStart.refundOf`.
+  refunded". Strings are `strings_entry.xml` (`entry_refund_*`). Files: `ui/entry/RefundPage.kt`, `RefundState.kt`, `RefundParts.kt` (the
+  expense's Refunds line and panel).
 
 ## Payments due and notifications
 `domain/DueNotices.kt` decides everything (epoch days, minutes of day, no Android): `DueItems.build` lists what is due (a card
@@ -505,7 +531,7 @@ person's share (`categoryAmount`), so balance corrections, transfers and person 
 - **Coach simulator (Android screens)**: `Page.CanIAfford` (ask form and answer in one page: "Check my month" shows the answer, "Try another date" comes back with the values kept) and `Page.SimulateMonth(whatIfs)` (the next 30 days day by day, with a chip per what-if that removes it and "As planned" that removes all), both opened from rows under "What if" on the Coach page (Overview's Coach card is unchanged); the answer's "See every day" opens the second with the same what-ifs. Files: `ui/coach/SimModel.kt` (plain Kotlin, JVM tests `SimModelTest`: `SimForm` and how chips become the what-if text, validation of the amount and the day, which verdict gets which tone, Hide balances, removing a what-if, grouping the days, the cushion), `ui/coach/SimScreens.kt` (layout only; the line chart is a Canvas with a words-only content description) and strings `coach_sim_*` in `strings_coach.xml`. The Android app reads `:domain` directly (it does not use `:shared`), so the screens run `CoachSim.run(coachInput(...), whatIfs, cushion)` through `SimModel.run` off the main thread (`produceState` on `Dispatchers.Default`, only while a simulator screen collects `LedgerViewModel.coachSimInput`) and apply the same Hide balances rule as `CoachSimBridge` (HIDDEN verdict, no chart, days, events or lowest day). Chips: Skip a bill (a bill moved to a later day, the last day of the month to start), Delay a card payment (a card or loan payment), Move a payday, Extra monthly cost; the rules only move a payment LATER, so there is no "pay a card early". There is no "Paid from" field in v1: it simulates total cash and the rules ignore accounts. `MonthCalendar` and `DateRow` take optional `min` and `max` to keep every date inside today to today + 30. **Cushion:** Settings > Coach > Cushion (`Settings.coachCushion`, cents, default 0, saved as typed) is passed as `cushionCents`; like the other phone preferences it is not part of the `.kassa` backup. Event rows follow the Style colour rule (money in green with a plus, a card payment due orange, the rest ink with no sign); estimated events carry an "Estimated" tag. The optional typed shortcut (an on-device model that turns a sentence into the form) is not built and no UI is left for it. Not seen on a device yet.
 
 ## Style
-Plain, specific UI copy in sentence case. Lists sit on the ground with hairlines; one ink primary button per screen (on the entry and bill pages it is the button under the pad, which reads Next until everything is set, then Add or Save; their top bar has no Save and no eye); heroes are tonal, never boxes within boxes. Let figures speak: labelled numbers, not sentences explaining them. Color is only for categories and state; primary actions are ink on ground.
+Plain, specific UI copy in sentence case. Lists sit on the ground with hairlines; one ink primary button per screen (on the entry, refund and bill pages it is the button under the pad, which reads Next until everything is set, then names the action; the entry and bill pages' top bar has no Save and no eye); heroes are tonal, never boxes within boxes. Let figures speak: labelled numbers, not sentences explaining them. Color is only for categories and state; primary actions are ink on ground.
 Money has one color rule (`favourColor`, `balanceColor` in `ui/common/Components.kt`): **green** when it's in your favour
 (income, profit, someone owes you, a card in credit), **orange** when it's against you beyond ordinary spending (an
 investment loss, you owe someone, over budget, a card payment due or overdue, a bank or cash balance below zero, net

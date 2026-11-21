@@ -41,21 +41,19 @@ data class EntryStart(
     val preset: EntryPreset? = null,
     /** Runs after a successful save, for example to mark the bill that opened the page as handled. */
     val afterSave: (() -> Unit)? = null,
-    /**
-     * "Add refund" on a purchase's page: a new refund linked to it, starting with its category, subcategory, note and account (the
-     * person's own data, never a guess), dated today.
-     */
-    val refundOf: Transaction? = null,
 )
 
-/** A new entry's starting kind, account or category, taken from the page Add was pressed on. */
-data class EntryPreset(val kind: TxKind = TxKind.EXPENSE, val accountId: Long? = null, val categoryId: Long? = null)
+/**
+ * A new entry's starting kind, account or category, taken from the page Add was pressed on. [amount] is what was typed on the refund
+ * page when its kind chips brought the person back here.
+ */
+data class EntryPreset(val kind: TxKind = TxKind.EXPENSE, val accountId: Long? = null, val categoryId: Long? = null, val amount: Long = 0L)
 
 /** The input the bottom panel shows. Null means none: the panel shows the number pad and the save button. */
-internal enum class Field { AMOUNT, CATEGORY, SUB, ACCOUNT, TO, DATE, NOTE, SPLIT, PURCHASE, REFUNDS }
+internal enum class Field { AMOUNT, CATEGORY, SUB, ACCOUNT, TO, DATE, NOTE, SPLIT, REFUNDS }
 
-/** The kinds the entry page edits. Others (payments to people, trades) open on their own pages. */
-private val PAGE_KINDS = setOf(TxKind.EXPENSE, TxKind.INCOME, TxKind.REFUND, TxKind.TRANSFER)
+/** The kinds the entry page edits. Refunds have their own page (RefundPage); payments to people and trades open on theirs. */
+private val PAGE_KINDS = setOf(TxKind.EXPENSE, TxKind.INCOME, TxKind.TRANSFER)
 
 /**
  * Everything on the entry page: what's typed, which panel is open, and the rules that turn it into an [EntryDraft].
@@ -68,38 +66,29 @@ internal class EntryState(val start: EntryStart, zone: TimeZone, today: LocalDat
     private var today: LocalDate = today
     val editing: Transaction? = start.editing
     private val prefill: EntryDraft? = start.prefill
-    private val refundOf: Transaction? = start.refundOf
     private val originalMillis: Long? = editing?.epochMillis ?: prefill?.epochMillis
 
     // What's typed.
     var kind by mutableStateOf(
         editing?.kind?.takeIf { it in PAGE_KINDS } ?: prefill?.kind?.takeIf { it in PAGE_KINDS }
-            ?: (if (refundOf != null) TxKind.REFUND else null) ?: start.preset?.kind ?: TxKind.EXPENSE,
+            ?: start.preset?.kind?.takeIf { it in PAGE_KINDS } ?: TxKind.EXPENSE,
     )
-    var amount by mutableStateOf((editing?.amount ?: prefill?.amount)?.takeIf { it > 0 }?.let(::centsToInput) ?: "")
-    var categoryId by mutableStateOf(editing?.categoryId ?: prefill?.categoryId ?: refundOf?.categoryId ?: start.preset?.categoryId)
+    var amount by mutableStateOf((editing?.amount ?: prefill?.amount ?: start.preset?.amount)?.takeIf { it > 0 }?.let(::centsToInput) ?: "")
+    var categoryId by mutableStateOf(editing?.categoryId ?: prefill?.categoryId ?: start.preset?.categoryId)
     /**
      * A new entry starts with no account: you pick it, or it's the one whose page you pressed Add on.
      * Nothing guesses one from the category or merchant.
      */
-    var accountId by mutableStateOf(editing?.accountId ?: prefill?.accountId ?: refundOf?.accountId ?: start.preset?.accountId)
+    var accountId by mutableStateOf(editing?.accountId ?: prefill?.accountId ?: start.preset?.accountId)
     var toAccountId by mutableStateOf(editing?.toAccountId ?: prefill?.toAccountId)
     var date by mutableStateOf(originalMillis?.let { dateOfMillis(it, zone) } ?: today)
-    var note by mutableStateOf((editing?.note ?: prefill?.note ?: refundOf?.note ?: "").take(InputRules.NOTE_MAX))
+    var note by mutableStateOf((editing?.note ?: prefill?.note ?: "").take(InputRules.NOTE_MAX))
         private set
-
-    /** A refund's purchase (an expense id); null for "No purchase logged" and for every other kind. */
-    var refundOfId by mutableStateOf(editing?.refundOfId ?: prefill?.refundOfId ?: refundOf?.id)
-        private set
-    /** "Refund for": true for "A purchase" (the picker shows), false for "No purchase logged". */
-    var forPurchase by mutableStateOf(refundOfId != null || (editing == null && refundOf == null))
-    /** The picker's chip: false is the refund's own account and the last 60 days, true is every account and any date. */
-    var everything by mutableStateOf(false)
 
     // The split: who shares it, who paid (null: you), and exact shares when not equal.
     var splitPeople by mutableStateOf(start.splitWith)
         private set
-    var paidBy by mutableStateOf(start.paidBy ?: start.refundOf?.takeIf { it.accountId == null }?.personId)
+    var paidBy by mutableStateOf(start.paidBy)
     var exact by mutableStateOf(start.shares.isNotEmpty() && start.shares != Split.equalShares(editing?.amount ?: prefill?.amount ?: 0L, start.splitWith))
         private set
     var exactShares by mutableStateOf(start.shares)
@@ -126,9 +115,9 @@ internal class EntryState(val start: EntryStart, zone: TimeZone, today: LocalDat
     var shareInput by mutableStateOf("")
 
     private val initial = snapshot()
-    private fun snapshot() = listOf(kind, amount, categoryId, accountId, toAccountId, date, note, splitPeople, paidBy, exactShares, refundOfId)
+    private fun snapshot() = listOf(kind, amount, categoryId, accountId, toAccountId, date, note, splitPeople, paidBy, exactShares)
     /** True once anything differs from how the page opened; leaving then asks first. */
-    val dirty: Boolean get() = snapshot() != initial || start.openSplit || (refundOf != null && cents > 0)
+    val dirty: Boolean get() = snapshot() != initial || start.openSplit
 
     val cents: Long get() = Money.parseCents(amount) ?: 0L
     val shared: Boolean get() = kind == TxKind.EXPENSE && splitPeople.isNotEmpty()
@@ -139,8 +128,8 @@ internal class EntryState(val start: EntryStart, zone: TimeZone, today: LocalDat
             else -> Split.equalShares(cents, splitPeople)
         }
     val myShare: Long get() = cents - shares.values.sum()
-    /** An expense someone else paid, or a refund of one (it went back to them, so no account of yours is credited). */
-    val someoneElsePaid: Boolean get() = (kind == TxKind.EXPENSE || kind == TxKind.REFUND) && paidBy != null
+    /** An expense someone else paid: no account of yours moves. */
+    val someoneElsePaid: Boolean get() = kind == TxKind.EXPENSE && paidBy != null
 
     /**
      * What's typed and which panel is open, as plain strings, so the page survives the activity being recreated (folding,
@@ -150,12 +139,11 @@ internal class EntryState(val start: EntryStart, zone: TimeZone, today: LocalDat
         kind.name, amount, categoryId?.toString().orEmpty(), accountId?.toString().orEmpty(), toAccountId?.toString().orEmpty(),
         date.toEpochDay().toString(), note, splitPeople.joinToString(","), paidBy?.toString().orEmpty(), exact.toString(),
         exactShares.entries.joinToString(",") { "${it.key}:${it.value}" }, field?.name.orEmpty(), editingShare?.toString().orEmpty(), shareInput,
-        refundOfId?.toString().orEmpty(), forPurchase.toString(), everything.toString(),
     )
 
     private fun restore(v: List<String>) {
         if (v.size < SAVED_SIZE) return
-        TxKind.entries.firstOrNull { it.name == v[0] }?.let { kind = it }
+        TxKind.entries.firstOrNull { it.name == v[0] && it in PAGE_KINDS }?.let { kind = it }
         amount = v[1]
         categoryId = v[2].toLongOrNull()
         accountId = v[3].toLongOrNull()
@@ -169,11 +157,6 @@ internal class EntryState(val start: EntryStart, zone: TimeZone, today: LocalDat
         field = Field.entries.firstOrNull { it.name == v[11] }
         editingShare = v[12].toLongOrNull()
         shareInput = v[13]
-        if (v.size >= SAVED_SIZE + 3) {
-            refundOfId = v[14].toLongOrNull()
-            forPurchase = v[15] == "true"
-            everything = v[16] == "true"
-        }
     }
 
     /**
@@ -189,13 +172,6 @@ internal class EntryState(val start: EntryStart, zone: TimeZone, today: LocalDat
     /** The next required input still empty, in the order the tiles read. */
     fun missing(): Field? = when (kind) {
         TxKind.TRANSFER -> when { accountId == null -> Field.ACCOUNT; toAccountId == null -> Field.TO; else -> null }
-        // A refund asks what it is for first: picking the purchase brings its category.
-        TxKind.REFUND -> when {
-            forPurchase && refundOfId == null -> Field.PURCHASE
-            categoryId == null -> Field.CATEGORY
-            accountId == null && !someoneElsePaid -> Field.ACCOUNT
-            else -> null
-        }
         else -> when { categoryId == null -> Field.CATEGORY; accountId == null && !someoneElsePaid -> Field.ACCOUNT; else -> null }
     }
 
@@ -211,35 +187,11 @@ internal class EntryState(val start: EntryStart, zone: TimeZone, today: LocalDat
 
     fun pickCategory(id: Long) { categoryId = id; error = null }
 
-    /**
-     * "Refund for" a purchase: links it and takes its category and subcategory, and its note when none is typed (all still editable).
-     * The account is not taken from it: nothing guesses an account.
-     */
-    fun linkPurchase(purchase: Transaction) {
-        refundOfId = purchase.id; forPurchase = true; error = null
-        // A purchase someone else paid was refunded to them: the refund has their name instead of an account.
-        paidBy = if (purchase.accountId == null) purchase.personId else null
-        purchase.categoryId?.let { categoryId = it }
-        if (note.isBlank()) note = purchase.note.take(InputRules.NOTE_MAX)
-    }
-
-    /** "No purchase logged": the refund stands on its own and only reduces its category. */
-    fun noPurchase() { refundOfId = null; forPurchase = false; paidBy = null; error = null }
-
-    /** Full: the refund is what is left to refund on its purchase. */
-    fun fillAmount(cents: Long) { amount = if (cents > 0) centsToInput(cents) else ""; error = null }
-
-    /** A payment can't come from a card, so switching to a transfer drops a card that was picked. */
+    /** A payment can't come from a card, so switching to a transfer drops a card that was picked. A refund opens its own page instead. */
     fun switchKind(k: TxKind, accounts: Map<Long, Account>) {
-        if (k == kind) return
-        // A refund and an expense both use expense categories, so the category stays between the two.
-        val keepCategory = (k == TxKind.REFUND && kind == TxKind.EXPENSE) || (k == TxKind.EXPENSE && kind == TxKind.REFUND)
-        val was = kind
+        if (k == kind || k !in PAGE_KINDS) return
         kind = k; error = null
-        if (!keepCategory) categoryId = null
-        if (k != TxKind.REFUND) refundOfId = null
-        // A refund's payer comes only from the purchase it is linked to.
-        if (k == TxKind.REFUND || was == TxKind.REFUND) paidBy = null
+        categoryId = null
         if (k == TxKind.TRANSFER && accountId?.let { accounts[it]?.type?.hasStatement } == true) accountId = null
         if (k != TxKind.TRANSFER) toAccountId = null
         field = if (amount.isEmpty()) Field.AMOUNT else missing()
@@ -282,7 +234,6 @@ internal class EntryState(val start: EntryStart, zone: TimeZone, today: LocalDat
         InputRules.amountProblem(cents)?.let { return Field.AMOUNT to it }
         InputRules.noteProblem(note)?.let { return Field.NOTE to it }
         return when {
-            kind == TxKind.REFUND && forPurchase && refundOfId == null -> Field.PURCHASE to resources.getString(R.string.entry_refund_pick_purchase)
             kind != TxKind.TRANSFER && categoryId == null -> Field.CATEGORY to resources.getString(R.string.entry_pick_category)
             accountId == null && !someoneElsePaid -> Field.ACCOUNT to resources.getString(R.string.entry_pick_account)
             shared && myShare < 0 -> Field.SPLIT to resources.getString(R.string.entry_shares_exceed, Money.format(cents))
@@ -305,7 +256,6 @@ internal class EntryState(val start: EntryStart, zone: TimeZone, today: LocalDat
         splitWith = if (shared) splitPeople else emptyList(),
         shares = if (shared) shares else null,
         paidBy = if (shared) paidBy else null,
-        refundOfId = if (kind == TxKind.REFUND) refundOfId else null,
     )
 
     /** Keeps the original time of day when editing; uses now for today and noon for other new dates. */

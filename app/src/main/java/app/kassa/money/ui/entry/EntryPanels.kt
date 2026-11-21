@@ -80,22 +80,9 @@ import java.util.Locale
  * They're ColumnScope extensions so a grid or pad can take the panel's remaining height.
  */
 
-/**
- * The pad, with Payable and Total buttons when paying a card (Full and Partial for a refund of a purchase: [refund] is where that
- * purchase stands), then Next or Save.
- */
+/** The pad, with Payable and Total buttons when paying a card, then Next or the button that names the action. */
 @Composable
-internal fun ColumnScope.AmountPanel(s: EntryState, toCard: CardSnapshot?, saveLabel: String, onSave: () -> Unit, refund: RefundStatus? = null) {
-    PanelTitle(stringResource(if (s.kind == TxKind.REFUND) R.string.entry_refund_amount else R.string.entry_amount), onDone = null)
-    if (s.kind == TxKind.REFUND && refund != null && refund.left > 0) {
-        val left = RefundRules.fullAmount(refund)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
-            QuickButton(stringResource(R.string.entry_refund_full, Money.format(left)), on = s.cents == left, modifier = Modifier.weight(1f)) { s.fillAmount(left) }
-            QuickButton(stringResource(R.string.entry_refund_partial), on = s.cents != left, modifier = Modifier.weight(1f)) {
-                if (s.cents == left) s.fillAmount(0L)
-            }
-        }
-    }
+internal fun ColumnScope.AmountPanel(s: EntryState, toCard: CardSnapshot?, saveLabel: String, onSave: () -> Unit) {
     if (toCard != null && (toCard.payable > 0 || toCard.totalBalance > 0)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
             if (toCard.payable > 0) QuickButton(stringResource(R.string.entry_payable_amount, Money.format(toCard.payable)), on = s.cents == toCard.payable, modifier = Modifier.weight(1f)) {
@@ -113,8 +100,6 @@ internal fun ColumnScope.AmountPanel(s: EntryState, toCard: CardSnapshot?, saveL
         when {
             next == Field.CATEGORY -> stringResource(R.string.entry_next_category)
             next == Field.TO -> stringResource(R.string.entry_next_to)
-            next == Field.PURCHASE -> stringResource(R.string.entry_refund_next_for)
-            s.kind == TxKind.REFUND -> stringResource(R.string.entry_refund_next_credited)
             s.kind == TxKind.TRANSFER -> stringResource(R.string.entry_next_from)
             s.kind == TxKind.INCOME -> stringResource(R.string.entry_next_into)
             else -> stringResource(R.string.entry_next_paid_with)
@@ -177,16 +162,23 @@ internal fun ColumnScope.AccountPanel(
     }
 }
 
-/** Today, Yesterday, and a month calendar. */
+/** Today, Yesterday, and a month calendar, on the entry page's [EntryState]. */
 @Composable
 internal fun ColumnScope.DatePanel(s: EntryState, today: LocalDate) {
-    PanelTitle(stringResource(R.string.entry_date)) { s.field = null }
-    val pick: (LocalDate) -> Unit = { d -> s.date = d; s.error = null; s.field = if (s.cents <= 0) Field.AMOUNT else null }
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-        QuickButton(stringResource(R.string.entry_today), on = s.date == today, modifier = Modifier.weight(1f)) { pick(today) }
-        QuickButton(stringResource(R.string.entry_yesterday), on = s.date == today.minusDays(1), modifier = Modifier.weight(1f)) { pick(today.minusDays(1)) }
+    DatePickerPanel(s.date, today, s.calendarMonth, onMonth = { s.calendarMonth = it }, onDone = { s.field = null }) { d ->
+        s.date = d; s.error = null; s.field = if (s.cents <= 0) Field.AMOUNT else null
     }
-    MonthCalendar(s.calendarMonth, s.date, today, onMonth = { s.calendarMonth = it }, modifier = Modifier.weight(1f), onPick = pick)
+}
+
+/** The date panel of the entry and refund pages: Today, Yesterday, and the month calendar ([MonthCalendar]). */
+@Composable
+internal fun ColumnScope.DatePickerPanel(date: LocalDate, today: LocalDate, month: YearMonth, onMonth: (YearMonth) -> Unit, onDone: () -> Unit, onPick: (LocalDate) -> Unit) {
+    PanelTitle(stringResource(R.string.entry_date), onDone = onDone)
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+        QuickButton(stringResource(R.string.entry_today), on = date == today, modifier = Modifier.weight(1f)) { onPick(today) }
+        QuickButton(stringResource(R.string.entry_yesterday), on = date == today.minusDays(1), modifier = Modifier.weight(1f)) { onPick(today.minusDays(1)) }
+    }
+    MonthCalendar(month, date, today, onMonth = onMonth, modifier = Modifier.weight(1f), onPick = onPick)
 }
 
 /**

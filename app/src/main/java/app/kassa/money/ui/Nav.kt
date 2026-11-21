@@ -30,6 +30,8 @@ sealed interface Page {
 
     /** Full screen everywhere: half a screen is too tight for the amount, pickers and number pad together. */
     data class Entry(val start: EntryStart) : Page { override val besideList: Boolean get() = false }
+    /** A refund: the purchase picker first, then the refund's form (see `RefundPage`). Full screen like the entry page. */
+    data class Refund(val start: app.kassa.money.ui.entry.RefundStart) : Page { override val besideList: Boolean get() = false }
     data class CardDetail(val accountId: Long) : Page
     data class AccountDetail(val accountId: Long) : Page
     /** Edit an account or card: name, last 4 digits, statement days, balance and details. */
@@ -133,4 +135,7 @@ class NavViewModel : ViewModel() {
     }
 
     fun pop() { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) }
+
+    /** Puts [p] in place of the top page (the entry page's Refund chip, the refund page's other kinds), so back skips the one replaced. */
+    fun replaceTop(p: Page) { if (stack.isEmpty()) stack.add(p) else stack[stack.lastIndex] = p }
 }

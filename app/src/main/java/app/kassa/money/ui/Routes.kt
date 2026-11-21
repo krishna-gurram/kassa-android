@@ -34,6 +34,8 @@ import app.kassa.money.ui.insights.InsightPage
 import app.kassa.money.ui.common.PageTop
 import app.kassa.money.ui.entry.BillPage
 import app.kassa.money.ui.entry.EntryPage
+import app.kassa.money.ui.entry.RefundPage
+import app.kassa.money.domain.TxKind
 import app.kassa.money.ui.importer.ImportScreen
 import app.kassa.money.ui.insights.CategoryPage
 import app.kassa.money.ui.loans.ChangeTermsPage
@@ -75,7 +77,7 @@ fun TabContent(app: AppController, l: Ledger, padding: PaddingValues, selected: 
         )
         Tab.ACTIVITY -> ActivityScreen(
             l, padding, onEdit = app.editFromList, onOpenDay = { app.openFromList(Page.Day(it.toEpochDay())) },
-            selectedId = (selected as? Page.Entry)?.start?.editing?.id,
+            selectedId = (selected as? Page.Entry)?.start?.editing?.id ?: (selected as? Page.Refund)?.start?.editing?.id,
         )
         Tab.INSIGHTS -> InsightsScreen(l, padding, app.insights)
         Tab.ACCOUNTS -> AccountsScreen(
@@ -109,10 +111,19 @@ fun PageContent(app: AppController, page: Page, l: Ledger, padding: PaddingValue
             onSave = { vm.save(it, page.start.afterSave, onDone = app::back) },
             onDelete = { vm.delete(it); app.back() },
             onBack = back,
-            loadEntry = { vm.entry(it) },
-            loadCandidates = { vm.refundCandidates() },
+            onRefund = { app.refundInstead(it) },
             onAddRefund = { app.addRefund(it) },
             onOpenEntry = { app.openEntry(it, fromPage = true) },
+        )
+        is Page.Refund -> RefundPage(
+            ledger = l, start = page.start, contentPadding = padding,
+            loadNotes = { vm.notes(TxKind.REFUND) },
+            loadEntry = { vm.entry(it) },
+            loadCandidates = { vm.refundCandidates() },
+            onSave = { vm.save(it, onDone = app::back) },
+            onDelete = { vm.delete(it); app.back() },
+            onKind = { kind, amount -> app.entryInstead(kind, amount) },
+            onBack = back,
         )
         is Page.Bill -> BillPage(
             ledger = l, bill = page.bill, contentPadding = padding,

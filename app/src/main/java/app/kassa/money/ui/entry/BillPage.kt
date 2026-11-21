@@ -115,6 +115,9 @@ fun BillPage(
     val focus = LocalFocusManager.current
     val nameFocus = remember { FocusRequester() }
     LaunchedEffect(field) { categoryQuery = ""; if (field == BillField.NAME) runCatching { nameFocus.requestFocus() } else focus.clearFocus() }
+    // Typing the name works like the entry page's note: back or closing the keyboard brings the pad back.
+    BackHandler(enabled = field == BillField.NAME) { field = null }
+    ClosesWithKeyboard(field == BillField.NAME) { field = null }
 
     val cents = Money.parseCents(amount) ?: 0L
     val cat = categoryId?.let { ledger.categoryById[it] }
@@ -158,7 +161,30 @@ fun BillPage(
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val wide = maxWidth >= 600.dp
 
+            val nameSuggestions = if (field != BillField.NAME) emptyList() else ledger.recent.asSequence()
+                .filter { it.kind == TxKind.EXPENSE && it.note.isNotBlank() && (categoryId == null || it.categoryId == categoryId) }
+                .filter { name.isBlank() || it.note.contains(name.trim(), ignoreCase = true) }
+                .groupingBy { it.note.trim() }.eachCount().entries.sortedByDescending { it.value }.take(8).map { it.key }
+                .filter { it != name.trim() }
+            val pickName: (String) -> Unit = { picked ->
+                name = picked.take(InputRules.NAME_LIMIT)
+                if (categoryId == null) ledger.recent.firstOrNull { it.note.trim() == picked && it.kind == TxKind.EXPENSE }?.let { last ->
+                    categoryId = last.categoryId
+                    day = minOf(dateOfMillis(last.epochMillis, ledger.zone).dayOfMonth, 31)
+                }
+                advance()
+            }
+            val dayText = stringResource(R.string.entry_bill_day, day)
             val form: @Composable ColumnScope.() -> Unit = {
+                if (field == BillField.NAME) {
+                    NoteEditor(
+                        summary = listOfNotNull(topCat?.name, accountId?.let { ledger.accountById[it]?.name }, dayText).joinToString(" · "),
+                        amount = if (cents > 0) Money.symbol.let { if (it.last().isLetter()) "$it\u00A0" else it } + displayAmount(amount) else "",
+                        income = false, value = name, onChange = { name = InputRules.typed(it, InputRules.NAME_LIMIT); error = null },
+                        hint = stringResource(R.string.entry_bill_name_hint), requester = nameFocus, onDone = { advance() },
+                    )
+                    error?.let { Text(it, style = KassaType.small, color = Kassa.colors.attention, modifier = Modifier.padding(top = 6.dp)) }
+                } else {
                 AmountHero(amount, income = false, large = wide) { field = BillField.AMOUNT }
                 Text(
                     when {
@@ -170,32 +196,25 @@ fun BillPage(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
                 )
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CategoryTile(topCat, cat?.takeIf { it.parentId != null }, on = field == BillField.CATEGORY || field == BillField.SUB, modifier = Modifier.weight(1.15f)) { field = BillField.CATEGORY }
-                    AccountTile(stringResource(R.string.entry_paid_with), ledger.accountById[accountId], cards, showDue = false, twoLines = false, on = field == BillField.ACCOUNT, modifier = Modifier.weight(1.15f)) { field = BillField.ACCOUNT }
-                    Tile(stringResource(R.string.entry_every_month), on = field == BillField.DAY, empty = false, modifier = Modifier.weight(0.7f), onClick = { field = BillField.DAY }) {
-                        Text(stringResource(R.string.entry_day_caps), style = KassaType.tiny.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp), color = Kassa.colors.ink2, modifier = Modifier.padding(top = 4.dp))
-                        Text(day.toString(), style = KassaType.hero.copy(fontSize = 26.sp, letterSpacing = 0.sp, lineHeight = 28.sp), color = Kassa.colors.ink)
+                    CategoryTile(topCat, cat?.takeIf { it.parentId != null }, on = field == BillField.CATEGORY || field == BillField.SUB, modifier = Modifier.weight(1.2f)) { field = BillField.CATEGORY }
+                    AccountTile(stringResource(R.string.entry_paid_with), ledger.accountById[accountId], cards, showDue = false, twoLines = false, on = field == BillField.ACCOUNT, modifier = Modifier.weight(1.2f)) { field = BillField.ACCOUNT }
+                    Tile(stringResource(R.string.entry_every_month), on = field == BillField.DAY, empty = false, modifier = Modifier.weight(0.85f), onClick = { field = BillField.DAY }) {
+                        TileValue(dayText)
                     }
                 }
-                NoteRow(
-                    name, { name = InputRules.typed(it, InputRules.NAME_LIMIT); error = null }, focused = field == BillField.NAME,
-                    hint = stringResource(R.string.entry_bill_name_hint),
-                    requester = nameFocus,
-                    onFocused = { field = BillField.NAME },
-                    onDone = { advance() },
-                )
+                NoteButton(name, stringResource(R.string.entry_bill_name_hint), Modifier.fillMaxWidth().padding(top = 8.dp)) { field = BillField.NAME }
                 if (existing != null) Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (active) stringResource(R.string.entry_active) else stringResource(R.string.entry_paused), style = KassaType.body, color = Kassa.colors.ink, modifier = Modifier.weight(1f))
                     Switch(active, { active = it }, colors = SwitchDefaults.colors(checkedTrackColor = Kassa.colors.ink, checkedThumbColor = Kassa.colors.onInk))
                 }
                 error?.let { Text(it, style = KassaType.small, color = Kassa.colors.attention, modifier = Modifier.padding(top = 6.dp)) }
+                }
             }
 
             val panel: @Composable (Modifier) -> Unit = { m ->
                 Panel(m) {
                     when (field) {
                         BillField.AMOUNT, null -> {
-                            PanelTitle(stringResource(R.string.entry_amount), onDone = null)
                             QuickButton(stringResource(R.string.entry_estimate_each_month), on = amount.isEmpty(), modifier = Modifier.fillMaxWidth()) { amount = ""; error = null }
                             NumberPad(Modifier) { k -> amount = applyKey(amount, k); error = null }
                             val next = missing()
@@ -243,29 +262,10 @@ fun BillPage(
                             }
                             if (day > 28) Text(stringResource(R.string.entry_shorter_months), style = KassaType.tiny, color = Kassa.colors.ink3)
                         }
+                        // Beside the form on a wide screen; the names used before sit above the keyboard (NoteSuggestionRow).
                         BillField.NAME -> {
                             PanelTitle(stringResource(R.string.entry_name)) { advance() }
-                            val sugg = ledger.recent.asSequence()
-                                .filter { it.kind == TxKind.EXPENSE && it.note.isNotBlank() && (categoryId == null || it.categoryId == categoryId) }
-                                .filter { name.isBlank() || it.note.contains(name.trim(), ignoreCase = true) }
-                                .groupingBy { it.note.trim() }.eachCount().entries.sortedByDescending { it.value }.take(8).map { it.key }
-                                .filter { it != name.trim() }
-                            if (sugg.isEmpty()) Text(stringResource(R.string.entry_bill_name_help), style = KassaType.small, color = Kassa.colors.ink3, modifier = Modifier.padding(4.dp))
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                sugg.forEach { s ->
-                                    Box(
-                                        Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50)).background(Kassa.colors.ground).clickable {
-                                            name = s.take(InputRules.NAME_LIMIT)
-                                            if (categoryId == null) ledger.recent.firstOrNull { it.note.trim() == s && it.kind == TxKind.EXPENSE }?.let { last ->
-                                                categoryId = last.categoryId
-                                                day = minOf(dateOfMillis(last.epochMillis, ledger.zone).dayOfMonth, 31)
-                                            }
-                                            advance()
-                                        }.padding(horizontal = 14.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) { Text(s, style = KassaType.bodyStrong, color = Kassa.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                }
-                            }
+                            if (nameSuggestions.isEmpty()) Text(stringResource(R.string.entry_bill_name_help), style = KassaType.small, color = Kassa.colors.ink3, modifier = Modifier.padding(4.dp))
                             Spacer(Modifier.weight(1f))
                         }
                     }
@@ -273,7 +273,10 @@ fun BillPage(
             }
 
             // The pad keeps its full height; the form scrolls above it (EntryBody, as on the entry page).
-            EntryBody(wide = wide, maxHeight = maxHeight, padShowing = field == null || field == BillField.AMOUNT, form = form, panel = panel)
+            EntryBody(
+                wide = wide, maxHeight = maxHeight, padShowing = field == null || field == BillField.AMOUNT, form = form, panel = panel,
+                aboveKeyboard = if (field == BillField.NAME) { { NoteSuggestionRow(nameSuggestions, pickName) } } else null,
+            )
         }
     }
 

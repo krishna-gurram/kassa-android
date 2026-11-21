@@ -180,6 +180,56 @@ object RefundRules {
 
     /** The link a saved entry keeps: only a refund has one. */
     fun storedLink(kind: TxKind, refundOfId: Long?): Long? = if (kind == TxKind.REFUND) refundOfId else null
+
+    /**
+     * Everything the refund page's "What changes" line and its details show for a refund of [amount] on [purchase] (null: no purchase
+     * logged): the split ([split]) and the effect ([effect]) on [categorySpent] and [balance], both without the refund being edited.
+     */
+    fun preview(purchase: Transaction?, lines: List<LoanEntry>, amount: Long, categorySpent: Long, balance: Long): RefundPreview {
+        val split = split(purchase, lines, amount)
+        return RefundPreview(split, effect(categorySpent, balance, amount, split.myPart))
+    }
+}
+
+/** What saving a refund changes, worked out by [RefundRules.preview]. */
+data class RefundPreview(val split: RefundSplit, val effect: RefundEffect)
+
+/** What the refund page still needs before it can save, in the order the page reads. */
+enum class RefundNeed { CATEGORY, ACCOUNT, AMOUNT }
+
+/**
+ * The rules of the refund page (Add > Refund, an expense's "Add refund", or a refund opened to edit). The page picks the purchase
+ * first; picking one brings its category, note and account, and "No purchase logged" asks for the category it reduces instead. Plain
+ * Kotlin with JVM tests (`RefundRulesTest`).
+ */
+object RefundForm {
+
+    /** The person the money went back to when [purchase] was paid by someone else; then no account of the user's is credited. */
+    fun payerOf(purchase: Transaction?): Long? =
+        if (purchase != null && purchase.kind == TxKind.EXPENSE && purchase.accountId == null) purchase.personId else null
+
+    /** The account "Credited to" starts with: the purchase's own (the person's data, changeable); with no purchase, none. */
+    fun startAccount(purchase: Transaction?): Long? = if (payerOf(purchase) != null) null else purchase?.accountId
+
+    /** The category the refund reduces: the purchase's, or the one picked when there is none (no purchase, or one with no category). */
+    fun category(purchase: Transaction?, picked: Long?): Long? = purchase?.categoryId ?: picked
+
+    /** The amount the page starts with when a purchase is picked: what is left of it, so Full is one tap away; nothing when all came back. */
+    fun startAmount(status: RefundStatus): Long = status.left
+
+    /** Full is on when the amount is what is left of the purchase. */
+    fun isFull(amount: Long, status: RefundStatus): Boolean = status.left > 0L && amount == status.left
+
+    /** The next thing missing (category, then account, then amount), or null when the refund can be saved. */
+    fun needs(purchase: Transaction?, categoryId: Long?, accountId: Long?, amount: Long): RefundNeed? = when {
+        category(purchase, categoryId) == null -> RefundNeed.CATEGORY
+        payerOf(purchase) == null && accountId == null -> RefundNeed.ACCOUNT
+        amount <= 0L -> RefundNeed.AMOUNT
+        else -> null
+    }
+
+    /** The account the refund saves with: none when it went back to the purchase's payer. */
+    fun storedAccount(purchase: Transaction?, accountId: Long?): Long? = if (payerOf(purchase) != null) null else accountId
 }
 
 /**
@@ -246,6 +296,27 @@ object RefundPicking {
         val first = ordered.firstOrNull()
         val best = first?.takeIf { it.score > 0 || (amount > 0L && it.status.left == amount) }?.purchase?.id
         return Result(ordered, best, hidden)
+    }
+
+    /**
+     * The refund page's picker, which opens before anything else is typed: with nothing searched, purchases from the
+     * [RefundRules.PICKER_DAYS] days up to [refundDay] on every account, newest first; a search reaches every purchase loaded, whatever
+     * its date, still newest first. Fully refunded purchases are left out (and counted) either way.
+     */
+    fun recent(
+        expenses: List<Transaction>,
+        refunds: List<Transaction>,
+        categories: List<Category>,
+        refundDay: LocalDate,
+        query: String,
+        queryCents: Long,
+        zone: TimeZone,
+        editingRefundId: Long? = null,
+    ): Result {
+        val r = candidates(expenses, refunds, categories, null, refundDay, 0L, "", query, queryCents, everything = query.isNotBlank(), zone, editingRefundId)
+        // A search may reach purchases dated after the refund; newest first all the same.
+        val rows = r.rows.sortedWith(compareByDescending<Row> { it.purchase.epochMillis }.thenBy { it.purchase.id })
+        return Result(rows, best = null, hiddenFullyRefunded = r.hiddenFullyRefunded)
     }
 
     /** A note's words as notes are compared ([Repeats.key]: lowercase, trailing months, years and numbers dropped), two letters or more. */

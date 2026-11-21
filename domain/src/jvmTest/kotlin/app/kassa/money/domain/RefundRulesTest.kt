@@ -289,4 +289,75 @@ class RefundRulesTest {
         assertEquals(setOf("old", "phone", "trade", "in"), RefundPicking.words("Old phone trade-in"))
         assertTrue(RefundPicking.words("").isEmpty())
     }
+
+    @Test
+    fun theRefundPagePickerShowsTheLastSixtyDaysOnEveryAccountNewestFirst() {
+        val r = RefundPicking.recent(all, emptyList(), categories, today, "", 0, zone)
+        // The old one and the income are left out; no account is picked yet, so every account counts.
+        assertEquals(listOf(25L, 23L, 20L, 21L, 22L), r.rows.map { it.purchase.id })
+        assertNull(r.best)
+    }
+
+    @Test
+    fun aSearchOnTheRefundPagePickerFindsOlderPurchasesAndHidesFullyRefundedOnes() {
+        assertEquals(listOf(24L), RefundPicking.recent(all, emptyList(), categories, today, "online", 0, zone).rows.map { it.purchase.id })
+        val refunds = listOf(refund(31, 9_830, 21, category = 3))
+        val r = RefundPicking.recent(all, refunds, categories, today, "warehouse", 0, zone)
+        assertEquals(listOf(23L, 20L), r.rows.map { it.purchase.id })
+        assertEquals(1, r.hiddenFullyRefunded)
+        // The refund being edited doesn't count against its own purchase.
+        assertEquals(listOf(23L, 20L, 21L), RefundPicking.recent(all, refunds, categories, today, "warehouse", 0, zone, editingRefundId = 31).rows.map { it.purchase.id })
+    }
+
+    @Test
+    fun theRefundPageTakesTheAccountAndCategoryFromThePurchase() {
+        val gift = Transaction(id = 12, kind = TxKind.EXPENSE, amount = 9_000, accountId = null, personId = 50, categoryId = 3, epochMillis = at(2026, 11, 4), myShare = 3_000)
+        assertEquals(50L, RefundForm.payerOf(gift))
+        assertNull(RefundForm.payerOf(phone))
+        assertEquals(10L, RefundForm.startAccount(phone))
+        assertNull(RefundForm.startAccount(gift))
+        assertNull(RefundForm.startAccount(null))
+        assertEquals(2L, RefundForm.category(phone, 3))
+        assertEquals(3L, RefundForm.category(null, 3))
+        assertEquals(3L, RefundForm.category(phone.copy(categoryId = null), 3))
+        assertNull(RefundForm.storedAccount(gift, 11))
+        assertEquals(11L, RefundForm.storedAccount(phone, 11))
+    }
+
+    @Test
+    fun theRefundPageAsksForCategoryThenAccountThenAmount() {
+        assertEquals(RefundNeed.CATEGORY, RefundForm.needs(null, null, null, 0))
+        assertEquals(RefundNeed.ACCOUNT, RefundForm.needs(null, 3, null, 0))
+        assertEquals(RefundNeed.AMOUNT, RefundForm.needs(null, 3, 11, 0))
+        assertNull(RefundForm.needs(null, 3, 11, 500))
+        // A purchase brings its category; someone else's purchase needs no account of yours.
+        assertEquals(RefundNeed.ACCOUNT, RefundForm.needs(phone, null, null, 500))
+        val gift = Transaction(id = 12, kind = TxKind.EXPENSE, amount = 9_000, accountId = null, personId = 50, categoryId = 3, epochMillis = at(2026, 11, 4))
+        assertNull(RefundForm.needs(gift, null, null, 500))
+        assertEquals(RefundNeed.CATEGORY, RefundForm.needs(phone.copy(categoryId = null), null, 10, 500))
+    }
+
+    @Test
+    fun fullIsWhatIsLeftOfThePurchase() {
+        val status = RefundRules.status(phone, listOf(refund(2, 74_900, 1)))
+        assertEquals(141_000L, RefundForm.startAmount(status))
+        assertTrue(RefundForm.isFull(141_000, status))
+        assertFalse(RefundForm.isFull(100, status))
+        val whole = RefundRules.status(phone, listOf(refund(2, 215_900, 1)))
+        assertEquals(0L, RefundForm.startAmount(whole))
+        assertFalse(RefundForm.isFull(0, whole))
+    }
+
+    @Test
+    fun thePreviewSplitsLikeThePurchaseAndMovesTheBalanceByTheWholeRefund() {
+        val plain = RefundRules.preview(phone, emptyList(), 74_900, 300_000, -215_900)
+        assertEquals(74_900L, plain.split.myPart)
+        assertEquals(RefundEffect(300_000, 225_100, -215_900, -141_000), plain.effect)
+        val gift = Transaction(id = 7, kind = TxKind.EXPENSE, amount = 35_458, accountId = 10, categoryId = 3, epochMillis = at(2026, 11, 13), myShare = 17_729)
+        val lines = listOf(LoanEntry(personId = 50, amount = 17_729, epochMillis = 0, transactionId = 7))
+        val split = RefundRules.preview(gift, lines, 35_458, 50_000, -100_000)
+        assertEquals(17_729L, split.split.myPart)
+        assertEquals(listOf(50L to -17_729L), split.split.lines)
+        assertEquals(RefundEffect(50_000, 32_271, -100_000, -64_542), split.effect)
+    }
 }

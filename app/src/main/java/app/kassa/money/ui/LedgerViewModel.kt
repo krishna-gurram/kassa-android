@@ -215,8 +215,6 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun entryStartFor(id: Long, withPerson: Long? = null): EntryStart? {
         val t = kassa.entries.get(id) ?: return null
-        // A refund's lines are worked out from its purchase when it is saved, so it opens with only who it went back to.
-        if (t.kind == TxKind.REFUND) return EntryStart(editing = t, paidBy = if (t.accountId == null) t.personId else null)
         val paidBy = if (t.kind == TxKind.EXPENSE && t.accountId == null) t.personId else null
         val shares = if (paidBy != null) mapOf(paidBy to (t.amount - (t.myShare ?: t.amount)).coerceAtLeast(0))
         else kassa.entries.sharesFor(id).filterValues { it > 0 }

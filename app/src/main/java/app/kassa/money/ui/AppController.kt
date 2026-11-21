@@ -27,6 +27,7 @@ import app.kassa.money.domain.millisAt
 import app.kassa.money.domain.toEpochDay
 import app.kassa.money.ui.entry.EntryPreset
 import app.kassa.money.ui.entry.EntryStart
+import app.kassa.money.ui.entry.RefundStart
 import app.kassa.money.ui.insights.InsightActions
 import app.kassa.money.ui.insights.InsightPage
 import app.kassa.money.ui.settings.SettingsActions
@@ -129,8 +130,14 @@ class AppController(
     /** Add, pressed on [from] (null for the tabs). A card, account or category page starts the entry with it picked. */
     fun newEntry(from: Page? = null) = openFromList(Page.Entry(EntryStart(preset = from?.let(::presetFor))))
 
-    /** "Add refund" on a purchase's entry page: a new refund linked to it, over the purchase's page (see `RefundRules`). */
-    fun addRefund(purchase: Transaction) = push(Page.Entry(EntryStart(refundOf = purchase)))
+    /** "Add refund" on a purchase's entry page: the refund page with that purchase picked, over the purchase's page (see `RefundRules`). */
+    fun addRefund(purchase: Transaction) = push(Page.Refund(RefundStart(purchase = purchase)))
+
+    /** The Refund chip on a new entry: the refund page in the entry page's place, with the amount typed so far. */
+    fun refundInstead(amount: Long) = nav.replaceTop(Page.Refund(RefundStart(amount = amount)))
+
+    /** Expense, Income or Transfer on the refund page's picker: the entry page in its place, with the amount typed so far. */
+    fun entryInstead(kind: TxKind, amount: Long) = nav.replaceTop(Page.Entry(EntryStart(preset = EntryPreset(kind = kind, amount = amount))))
 
     /** What Add starts with on [page]; null when that page doesn't offer Add. */
     fun presetFor(page: Page): EntryPreset? {
@@ -154,7 +161,7 @@ class AppController(
     /**
      * Opens an entry where it's edited: expenses, income and transfers on the entry page (its split loaded;
      * [withPerson] adds them to the split, as "Split a transaction" does), trades, person payments and loan payments in
-     * their own sheets, balance corrections in the correction sheet. The entry page only knows its three kinds, so nothing else may reach it: an entry that is part
+     * their own sheets, balance corrections in the correction sheet, refunds on the refund page. The entry page only knows its three kinds, so nothing else may reach it: an entry that is part
      * of a loan payment (its principal, interest or escrow) opens the loan payment sheet, whichever kind it is.
      */
     fun openEntry(id: Long, fromPage: Boolean, withPerson: Long? = null) {
@@ -168,6 +175,7 @@ class AppController(
                 TxKind.BUY, TxKind.SELL -> editingTrade = t
                 TxKind.PERSON_IN, TxKind.PERSON_OUT -> editingPayment = t
                 TxKind.ADJUST_IN, TxKind.ADJUST_OUT -> t.accountId?.let { correcting = Correcting(it, t) }
+                TxKind.REFUND -> Page.Refund(RefundStart(editing = t)).let { if (fromPage) push(it) else openFromList(it) }
                 else -> {
                     val start = vm.entryStartFor(id, withPerson) ?: return@launch
                     if (fromPage) push(Page.Entry(start)) else openFromList(Page.Entry(start))
