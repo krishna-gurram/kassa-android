@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Refunds on the entry page and in lists (see RefundRules). -->
+<resources>
+    <string name="entry_refund_kind">Refund</string>
+    <string name="entry_refund_add">Add refund</string>
+    <string name="entry_refund_add_another">Add another refund</string>
+    <string name="entry_refund_add_hint">Return, trade-in or price match on this purchase</string>
+    <string name="entry_refund_edit">Edit refund</string>
+    <string name="entry_refund_save">Save refund</string>
+    <string name="entry_refund_saved">Refund of %1$s saved. Not counted as income.</string>
+    <string name="entry_refund_amount">Refund amount</string>
+    <string name="entry_refund_full">Full · %1$s</string>
+    <string name="entry_refund_partial">Partial</string>
+    <string name="entry_refund_reduces">Reduces</string>
+    <string name="entry_refund_credited_to">Credited to</string>
+    <string name="entry_refund_next_for">Next: refund for</string>
+    <string name="entry_refund_next_credited">Next: credited to</string>
+    <string name="entry_refund_pick_purchase">Pick the purchase, or choose No purchase logged.</string>
+
+    <string name="entry_refund_for">Refund for</string>
+    <string name="entry_refund_for_sub">%1$s · paid %2$s</string>
+    <string name="entry_refund_a_purchase">A purchase</string>
+    <string name="entry_refund_pick_hint">Choose the purchase this money came back on</string>
+    <string name="entry_refund_no_purchase">No purchase logged</string>
+    <string name="entry_refund_reduces_only">It only reduces spending in its category.</string>
+    <string name="entry_refund_search_hint">Search purchases</string>
+    <plurals name="entry_refund_scope_account">
+        <item quantity="one">%1$s · %2$d day</item>
+        <item quantity="other">%1$s · %2$d days</item>
+    </plurals>
+    <plurals name="entry_refund_scope_days">
+        <item quantity="one">Last %1$d day</item>
+        <item quantity="other">Last %1$d days</item>
+    </plurals>
+    <string name="entry_refund_scope_all">All accounts · any date</string>
+    <string name="entry_refund_best_match">BEST MATCH</string>
+    <string name="entry_refund_no_match">No purchase matches</string>
+    <string name="entry_refund_left_of">%1$s · %2$s left of %3$s</string>
+    <plurals name="entry_refund_hidden_full">
+        <item quantity="one">%1$d fully refunded purchase not shown</item>
+        <item quantity="other">%1$d fully refunded purchases not shown</item>
+    </plurals>
+
+    <string name="entry_refund_what_changes">WHAT CHANGES</string>
+    <string name="entry_refund_category_month">%1$s · %2$s</string>
+    <string name="entry_refund_before_after">%1$s → %2$s</string>
+    <string name="entry_refund_balance_of">%1$s balance</string>
+    <string name="entry_refund_owed_on">%1$s owed</string>
+    <string name="entry_refund_not_income">Not counted as income.</string>
+    <string name="entry_refund_over_left">More than the %1$s left to refund on this purchase.</string>
+
+    <string name="entry_refund_refunds">Refunds</string>
+    <string name="entry_refund_net_cost">Net cost</string>
+    <string name="entry_refund_net_cost_is">Net cost %1$s</string>
+    <string name="entry_refund_refunded_of">Refunded %1$s of %2$s</string>
+    <string name="entry_refund_paid">Paid</string>
+    <string name="entry_refund_paid_on">%1$s · %2$s</string>
+    <string name="entry_refund_delete_purchase_body">%1$s, %2$s. Its refunds stay as refunds without a purchase. Balances update right away. This can\'t be undone.</string>
+
+    <string name="entry_refund_row_title">Refund · %1$s</string>
+    <string name="entry_refund_paid_refunded">%1$s · paid %2$s, %3$s refunded</string>
+</resources>

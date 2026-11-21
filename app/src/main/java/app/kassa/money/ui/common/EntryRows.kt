@@ -9,7 +9,10 @@ import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.TrendingDown
 import androidx.compose.material.icons.outlined.TrendingUp
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Undo
 import app.kassa.money.domain.BalanceCorrection
+import app.kassa.money.domain.RefundRules
 import app.kassa.money.domain.Money
 import app.kassa.money.domain.Shares
 import app.kassa.money.domain.Transaction
@@ -42,6 +45,21 @@ fun TransactionRow(
     val loanTag = ledger.loans.tagFor(t.id)
     // The principal of a payment that counts as spending says so, wherever it shows (see CountedSpending).
     val counted = ledger.loans.countsAsSpending(t.id)
+    // A refund (as stored, or as spending sees it: see RefundRules.asSpending) is money back: green with a plus, a return arrow.
+    if (RefundRules.isRefund(t)) {
+        val cat = t.categoryId?.let { ledger.categoryById[it] }
+        val catName = cat?.name ?: stringResource(R.string.common_uncategorized)
+        EntryRow(
+            badge = { IconBadge(Icons.AutoMirrored.Outlined.Undo) },
+            title = stringResource(R.string.entry_refund_row_title, t.note.ifBlank { catName }),
+            subtitle = date + listOfNotNull(catName, acct).joinToString(" \u00b7 "),
+            amount = Money.format(t.amount, showPlus = true),
+            // Green by what it is (money back), not by its size; plain while hidden, like every other sign of a figure.
+            amountColor = figureColor(Kassa.colors.positive),
+            note = noteOverride, showDivider = showDivider, modifier = m,
+        )
+        return
+    }
     when (t.kind) {
         TxKind.ADJUST_IN, TxKind.ADJUST_OUT -> {
             // A change, not money moving: an arrow and the size, in what the account shows (owed, for a debt).
@@ -91,12 +109,24 @@ fun TransactionRow(
             val cat = t.categoryId?.let { ledger.categoryById[it] }
             val parent = cat?.parentId?.let { ledger.categoryById[it] }
             val share = t.myShare?.takeIf { it != t.amount }?.let { stringResource(R.string.common_your_share, Money.format(it)) }
+            val catName = cat?.name ?: stringResource(R.string.common_uncategorized)
+            // A purchase with refunds shows its net cost: ink, and green with a plus only when refunds came to more than was paid.
+            val refunded = if (t.kind == TxKind.EXPENSE && ledger.refundsByPurchase[t.id] != null) ledger.refundStatus(t) else null
             EntryRow(
                 badge = { CategoryBadge(parent ?: cat) },
-                title = t.note.ifBlank { cat?.name ?: stringResource(R.string.common_uncategorized) },
-                subtitle = date + listOfNotNull(cat?.name ?: stringResource(R.string.common_uncategorized), share, if (counted) stringResource(R.string.common_counts_as_spending) else null).joinToString(", "),
-                amount = if (t.kind == TxKind.INCOME) Money.format(t.amount, showPlus = true) else Money.format(t.amount),
-                amountColor = if (t.kind == TxKind.INCOME) Kassa.colors.positive else Kassa.colors.ink,
+                title = t.note.ifBlank { catName },
+                subtitle = date + if (refunded != null) stringResource(R.string.entry_refund_paid_refunded, catName, Money.format(refunded.paid), Money.format(refunded.refunded))
+                    else listOfNotNull(catName, share, if (counted) stringResource(R.string.common_counts_as_spending) else null).joinToString(", "),
+                amount = when {
+                    refunded != null -> if (refunded.inFavour) Money.format(-refunded.net, showPlus = true) else Money.format(refunded.net)
+                    t.kind == TxKind.INCOME -> Money.format(t.amount, showPlus = true)
+                    else -> Money.format(t.amount)
+                },
+                amountColor = when {
+                    refunded != null -> if (refunded.inFavour) figureColor(Kassa.colors.positive) else Kassa.colors.ink
+                    t.kind == TxKind.INCOME -> Kassa.colors.positive
+                    else -> Kassa.colors.ink
+                },
                 note = noteOverride ?: acct ?: person?.let { stringResource(R.string.common_paid_by, it) },
                 showDivider = showDivider, modifier = m, tag = loanTag,
             )

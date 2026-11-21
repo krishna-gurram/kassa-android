@@ -97,8 +97,8 @@ internal fun Tile(label: String, on: Boolean, empty: Boolean, modifier: Modifier
 }
 
 @Composable
-internal fun CategoryTile(top: Category?, sub: Category?, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Tile(stringResource(R.string.entry_category), on, empty = top == null, modifier = modifier, onClick = onClick) {
+internal fun CategoryTile(top: Category?, sub: Category?, on: Boolean, modifier: Modifier, label: String = stringResource(R.string.entry_category), onClick: () -> Unit) {
+    Tile(label, on, empty = top == null, modifier = modifier, onClick = onClick) {
         if (top != null) {
             CategoryIconView(top.icon, Color(top.color), 28, fallback = top.name.take(1))
             Text(top.name, style = KassaType.bodyStrong.copy(fontSize = 14.sp), color = Kassa.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -163,25 +163,43 @@ internal fun NoteRow(value: String, onChange: (String) -> Unit, focused: Boolean
 /** The Split line under the note: who shares the expense and what your share is. */
 @Composable
 internal fun SplitRow(who: String, mine: Long?, on: Boolean, onClick: () -> Unit) {
+    LineRow(
+        stringResource(R.string.entry_split), who,
+        sub = mine?.let { stringResource(R.string.entry_your_share, Money.format(it)) },
+        subColor = if (mine != null && mine < 0) figureColor(Kassa.colors.attention) else Kassa.colors.ink2,
+        on = on, onClick = onClick,
+    )
+}
+
+/**
+ * A raised line under the note that opens one input in the panel: a small label, a title and an optional line under it. The Split
+ * line, a refund's "Refund for" and an expense's Refunds line are all this.
+ */
+@Composable
+internal fun LineRow(label: String, title: String, sub: String?, subColor: Color = Kassa.colors.ink2, on: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     Row(
-        Modifier.fillMaxWidth().padding(top = 8.dp).clip(shape).background(Kassa.colors.raised)
+        Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp).clip(shape).background(Kassa.colors.raised)
             .border(1.5.dp, if (on) Kassa.colors.ink else Color.Transparent, shape)
             .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(stringResource(R.string.entry_split), style = KassaType.tiny.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold), color = Kassa.colors.ink2, modifier = Modifier.widthIn(min = 44.dp))
+        Text(label, style = KassaType.tiny.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold), color = Kassa.colors.ink2, maxLines = 2,
+            modifier = Modifier.widthIn(min = 44.dp, max = 96.dp).padding(end = 8.dp))
         Column(Modifier.weight(1f)) {
-            Text(who, style = KassaType.bodyStrong.copy(fontSize = 14.sp), color = Kassa.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (mine != null) Text(stringResource(R.string.entry_your_share, Money.format(mine)), style = KassaType.tiny, color = if (mine < 0) figureColor(Kassa.colors.attention) else Kassa.colors.ink2)
+            Text(title, style = KassaType.bodyStrong.copy(fontSize = 14.sp), color = Kassa.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (sub != null) Text(sub, style = KassaType.tiny, color = subColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
-/** Expense, income or transfer. */
+/** Expense, income, refund or transfer. */
 @Composable
 internal fun KindSwitch(selected: TxKind, onSelect: (TxKind) -> Unit, modifier: Modifier) {
-    val options = listOf(TxKind.EXPENSE to stringResource(R.string.entry_expense), TxKind.INCOME to stringResource(R.string.entry_income), TxKind.TRANSFER to stringResource(R.string.entry_transfer))
+    val options = listOf(
+        TxKind.EXPENSE to stringResource(R.string.entry_expense), TxKind.INCOME to stringResource(R.string.entry_income),
+        TxKind.REFUND to stringResource(R.string.entry_refund_kind), TxKind.TRANSFER to stringResource(R.string.entry_transfer),
+    )
     Row(modifier.clip(RoundedCornerShape(12.dp)).background(Kassa.colors.chip).padding(3.dp)) {
         options.forEach { (kind, label) ->
             val on = kind == selected

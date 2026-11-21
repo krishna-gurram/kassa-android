@@ -129,6 +129,9 @@ class AppController(
     /** Add, pressed on [from] (null for the tabs). A card, account or category page starts the entry with it picked. */
     fun newEntry(from: Page? = null) = openFromList(Page.Entry(EntryStart(preset = from?.let(::presetFor))))
 
+    /** "Add refund" on a purchase's entry page: a new refund linked to it, over the purchase's page (see `RefundRules`). */
+    fun addRefund(purchase: Transaction) = push(Page.Entry(EntryStart(refundOf = purchase)))
+
     /** What Add starts with on [page]; null when that page doesn't offer Add. */
     fun presetFor(page: Page): EntryPreset? {
         val l = vm.ledger.value ?: return null

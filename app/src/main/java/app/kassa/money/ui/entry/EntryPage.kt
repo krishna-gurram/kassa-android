@@ -40,6 +40,8 @@ import app.kassa.money.domain.CardSnapshot
 import app.kassa.money.domain.Category
 import app.kassa.money.domain.CategoryKind
 import app.kassa.money.domain.Money
+import app.kassa.money.domain.RefundStatus
+import app.kassa.money.domain.Transaction
 import app.kassa.money.domain.TxKind
 import app.kassa.money.domain.YearMonth
 import app.kassa.money.ui.Ledger
@@ -65,6 +67,14 @@ fun EntryPage(
     onSave: (EntryDraft) -> Unit,
     onDelete: (Long) -> Unit,
     onBack: () -> Unit,
+    /** Reads one entry (a refund's purchase, which may be older than the ledger's window). */
+    loadEntry: suspend (Long) -> Transaction? = { null },
+    /** The expenses a refund's purchase picker chooses from. */
+    loadCandidates: suspend () -> List<Transaction> = { emptyList() },
+    /** "Add refund" on an expense: opens a new refund linked to it. */
+    onAddRefund: (Transaction) -> Unit = {},
+    /** Opens another entry (one of an expense's refunds). */
+    onOpenEntry: (Long) -> Unit = {},
 ) {
     val s = rememberSaveable(saver = EntryState.saver(start, ledger.zone, ledger.today)) { EntryState(start, ledger.zone, ledger.today) }
     // Left open past midnight, or carried to another time zone: "today" and the zone follow the phone.
@@ -87,6 +97,13 @@ fun EntryPage(
     val toChoices = remember(ledger.recent.size, ledger.accounts.accounts) { openAccounts(ledger) }
     val cards = remember(ledger) { ledger.cards().associate { it.account.id to it.snapshot } }
     val toCard = if (s.kind == TxKind.TRANSFER) s.toAccountId?.let { cards[it] } else null
+    // A refund's purchase, read again whenever the link changes (it may be older than the ledger's window).
+    var purchase by remember { mutableStateOf<Transaction?>(null) }
+    LaunchedEffect(s.refundOfId) { purchase = s.refundOfId?.let { id -> start.refundOf?.takeIf { it.id == id } ?: loadEntry(id) } }
+    val refundFor = purchase?.takeIf { s.kind == TxKind.REFUND && it.id == s.refundOfId }
+    val refundStatus = refundFor?.let { ledger.refundStatus(it, exceptId = s.editing?.id) }
+    // The expense being edited, while it is still an expense: its refunds and "Add refund".
+    val asPurchase = s.editing?.takeIf { it.kind == TxKind.EXPENSE && s.kind == TxKind.EXPENSE }
 
     val resources = LocalContext.current.resources
     val save: () -> Unit = {
@@ -97,10 +114,15 @@ fun EntryPage(
         s.editing != null -> stringResource(R.string.entry_save_changes)
         s.kind == TxKind.INCOME -> stringResource(R.string.entry_add_income)
         s.kind == TxKind.TRANSFER -> if (toCard != null) stringResource(R.string.entry_record_card_payment) else stringResource(R.string.entry_record_transfer)
+        s.kind == TxKind.REFUND -> stringResource(R.string.entry_refund_save)
         else -> stringResource(R.string.entry_add_expense)
     }
     val title = when {
-        s.editing != null -> when (s.kind) { TxKind.INCOME -> stringResource(R.string.entry_edit_income); TxKind.TRANSFER -> stringResource(R.string.entry_edit_transfer); else -> stringResource(R.string.entry_edit_expense) }
+        s.editing != null -> when (s.kind) {
+            TxKind.INCOME -> stringResource(R.string.entry_edit_income); TxKind.TRANSFER -> stringResource(R.string.entry_edit_transfer)
+            TxKind.REFUND -> stringResource(R.string.entry_refund_edit); else -> stringResource(R.string.entry_edit_expense)
+        }
+        start.refundOf != null -> stringResource(R.string.entry_refund_add)
         start.prefill != null -> stringResource(R.string.entry_review_entry)
         else -> stringResource(R.string.entry_new_entry)
     }
@@ -116,7 +138,7 @@ fun EntryPage(
                 Panel(m) {
                     when (s.field) {
                         // The pad is the resting state: with nothing else open, it stays up with the save button under it.
-                        Field.AMOUNT, null -> AmountPanel(s, toCard, saveLabel, save)
+                        Field.AMOUNT, null -> AmountPanel(s, toCard, saveLabel, save, refundStatus)
                         Field.CATEGORY -> CategoryPanel(s, ledger, wide)
                         Field.SUB -> {
                             val top = s.categoryId?.let { ledger.categoryById[it] }?.let { c -> c.parentId?.let { ledger.categoryById[it] } ?: c }
@@ -126,18 +148,25 @@ fun EntryPage(
                         Field.DATE -> DatePanel(s, ledger.today)
                         Field.SPLIT -> SplitPanel(s, ledger)
                         Field.NOTE -> NotePanel(s, ledger, notes)
+                        Field.PURCHASE -> {
+                            if (s.kind != TxKind.REFUND) s.field = null else PurchasePanel(s, ledger, loadCandidates)
+                        }
+                        Field.REFUNDS -> {
+                            if (asPurchase == null) s.field = null
+                            else RefundsPanel(asPurchase, ledger, onAdd = { onAddRefund(asPurchase) }, onOpen = onOpenEntry, onDone = { s.field = null })
+                        }
                     }
                 }
             }
             if (wide) {
                 Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                    Column(Modifier.weight(1f).widthIn(max = 520.dp)) { EntryForm(s, ledger, cards, toCard, wide, noteFocus) }
+                    Column(Modifier.weight(1f).widthIn(max = 520.dp)) { EntryForm(s, ledger, cards, toCard, wide, noteFocus, refundFor, refundStatus, asPurchase) }
                     panel(Modifier.weight(1f).fillMaxHeight().padding(bottom = 12.dp))
                 }
             } else {
                 Column(Modifier.fillMaxSize()) {
                     if (!s.searching) {
-                        Column(Modifier.padding(horizontal = 16.dp)) { EntryForm(s, ledger, cards, toCard, wide, noteFocus) }
+                        Column(Modifier.padding(horizontal = 16.dp)) { EntryForm(s, ledger, cards, toCard, wide, noteFocus, refundFor, refundStatus, asPurchase) }
                         Spacer(Modifier.height(10.dp))
                     }
                     panel(Modifier.weight(1f).fillMaxWidth())
@@ -149,7 +178,10 @@ fun EntryPage(
     val editing = s.editing
     if (confirmDelete && editing != null) ConfirmDialog(
         title = stringResource(R.string.entry_delete_entry_title),
-        body = stringResource(R.string.entry_delete_entry_body, editing.note.ifBlank { stringResource(R.string.entry_this_entry) }, Money.format(editing.amount)),
+        // A purchase's refunds stay as refunds without a purchase (the repository clears their link in the same transaction).
+        body = if (editing.kind == TxKind.EXPENSE && ledger.refundsByPurchase[editing.id] != null)
+            stringResource(R.string.entry_refund_delete_purchase_body, editing.note.ifBlank { stringResource(R.string.entry_this_entry) }, Money.format(editing.amount))
+        else stringResource(R.string.entry_delete_entry_body, editing.note.ifBlank { stringResource(R.string.entry_this_entry) }, Money.format(editing.amount)),
         confirm = stringResource(R.string.entry_delete), dismiss = stringResource(R.string.entry_keep_it),
         onConfirm = { onDelete(editing.id) }, onDismiss = { confirmDelete = false },
     )
@@ -163,13 +195,17 @@ fun EntryPage(
 
 /** The top half: kind, amount, the three tiles, the note and the split line. */
 @Composable
-private fun EntryForm(s: EntryState, ledger: Ledger, cards: Map<Long, CardSnapshot>, toCard: CardSnapshot?, wide: Boolean, noteFocus: FocusRequester) {
+private fun EntryForm(
+    s: EntryState, ledger: Ledger, cards: Map<Long, CardSnapshot>, toCard: CardSnapshot?, wide: Boolean, noteFocus: FocusRequester,
+    refundFor: Transaction?, refundStatus: RefundStatus?, asPurchase: Transaction?,
+) {
     val category = s.categoryId?.let { ledger.categoryById[it] }
     val topCategory = category?.let { c -> c.parentId?.let { ledger.categoryById[it] } ?: c }
     val people = ledger.people.people.associateBy { it.id }
 
     KindSwitch(s.kind, onSelect = { s.switchKind(it, ledger.accountById) }, modifier = Modifier.fillMaxWidth())
-    AmountHero(s.amount, income = s.kind == TxKind.INCOME, large = wide) { s.field = Field.AMOUNT }
+    // Money back reads green, like income.
+    AmountHero(s.amount, income = s.kind == TxKind.INCOME || s.kind == TxKind.REFUND, large = wide) { s.field = Field.AMOUNT }
     if (s.kind == TxKind.TRANSFER && s.toAccountId != null) {
         Text(if (toCard != null) stringResource(R.string.entry_card_payment) else stringResource(R.string.entry_transfer), style = KassaType.tiny, color = Kassa.colors.ink2,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp))
@@ -183,13 +219,20 @@ private fun EntryForm(s: EntryState, ledger: Ledger, cards: Map<Long, CardSnapsh
             Text("→", style = KassaType.body, color = Kassa.colors.ink3)
             AccountTile(stringResource(R.string.entry_to), ledger.accountById[s.toAccountId], cards, showDue = true, twoLines = true, on = s.field == Field.TO, modifier = Modifier.weight(1f)) { s.field = Field.TO }
         } else {
-            CategoryTile(topCategory, category?.takeIf { it.parentId != null }, on = s.field == Field.CATEGORY || s.field == Field.SUB, modifier = Modifier.weight(1.15f)) { s.field = Field.CATEGORY }
+            CategoryTile(
+                topCategory, category?.takeIf { it.parentId != null }, on = s.field == Field.CATEGORY || s.field == Field.SUB, modifier = Modifier.weight(1.15f),
+                label = if (s.kind == TxKind.REFUND) stringResource(R.string.entry_refund_reduces) else stringResource(R.string.entry_category),
+            ) { s.field = Field.CATEGORY }
             if (s.someoneElsePaid) Tile(stringResource(R.string.entry_paid_by), on = s.field == Field.SPLIT, empty = false, modifier = Modifier.weight(1.15f), onClick = { s.field = Field.SPLIT }) {
                 Text(people[s.paidBy]?.name ?: stringResource(R.string.entry_someone), style = KassaType.bodyStrong.copy(fontSize = 14.sp), color = Kassa.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(stringResource(R.string.entry_not_your_account), style = KassaType.tiny.copy(fontSize = 11.sp), color = Kassa.colors.ink3, maxLines = 1)
             }
             else AccountTile(
-                if (s.kind == TxKind.INCOME) stringResource(R.string.entry_into) else stringResource(R.string.entry_paid_with), ledger.accountById[s.accountId], cards,
+                when (s.kind) {
+                    TxKind.INCOME -> stringResource(R.string.entry_into)
+                    TxKind.REFUND -> stringResource(R.string.entry_refund_credited_to)
+                    else -> stringResource(R.string.entry_paid_with)
+                }, ledger.accountById[s.accountId], cards,
                 showDue = s.kind == TxKind.EXPENSE, twoLines = false, on = s.field == Field.ACCOUNT, modifier = Modifier.weight(1.15f),
             ) { s.field = Field.ACCOUNT }
         }
@@ -206,5 +249,10 @@ private fun EntryForm(s: EntryState, ledger: Ledger, cards: Map<Long, CardSnapsh
         who = if (s.shared) (listOf(stringResource(R.string.entry_you)) + s.splitPeople.map { people[it]?.name ?: "?" }).joinToString(", ") else stringResource(R.string.entry_just_you),
         mine = if (s.shared) s.myShare else null, on = s.field == Field.SPLIT,
     ) { s.field = Field.SPLIT; s.editingShare = null }
+    if (s.kind == TxKind.REFUND) {
+        RefundForRow(s, refundFor, ledger)
+        WhatChanges(s, ledger, refundStatus)
+    }
+    if (asPurchase != null) RefundsLine(ledger.refundStatus(asPurchase), on = s.field == Field.REFUNDS) { s.field = Field.REFUNDS }
     s.error?.let { Text(it, style = KassaType.small, color = Kassa.colors.attention, modifier = Modifier.padding(top = 6.dp)) }
 }

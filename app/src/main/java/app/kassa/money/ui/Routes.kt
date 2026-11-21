@@ -109,6 +109,10 @@ fun PageContent(app: AppController, page: Page, l: Ledger, padding: PaddingValue
             onSave = { vm.save(it, page.start.afterSave, onDone = app::back) },
             onDelete = { vm.delete(it); app.back() },
             onBack = back,
+            loadEntry = { vm.entry(it) },
+            loadCandidates = { vm.refundCandidates() },
+            onAddRefund = { app.addRefund(it) },
+            onOpenEntry = { app.openEntry(it, fromPage = true) },
         )
         is Page.Bill -> BillPage(
             ledger = l, bill = page.bill, contentPadding = padding,

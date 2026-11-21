@@ -57,6 +57,8 @@ import app.kassa.money.domain.Category
 import app.kassa.money.domain.CategoryKind
 import app.kassa.money.domain.InputRules
 import app.kassa.money.domain.Money
+import app.kassa.money.domain.RefundRules
+import app.kassa.money.domain.RefundStatus
 import app.kassa.money.domain.TxKind
 import app.kassa.money.domain.YearMonth
 import app.kassa.money.domain.minusDays
@@ -78,10 +80,22 @@ import java.util.Locale
  * They're ColumnScope extensions so a grid or pad can take the panel's remaining height.
  */
 
-/** The pad, with Payable and Total buttons when paying a card, then Next or Save. */
+/**
+ * The pad, with Payable and Total buttons when paying a card (Full and Partial for a refund of a purchase: [refund] is where that
+ * purchase stands), then Next or Save.
+ */
 @Composable
-internal fun ColumnScope.AmountPanel(s: EntryState, toCard: CardSnapshot?, saveLabel: String, onSave: () -> Unit) {
-    PanelTitle(stringResource(R.string.entry_amount), onDone = null)
+internal fun ColumnScope.AmountPanel(s: EntryState, toCard: CardSnapshot?, saveLabel: String, onSave: () -> Unit, refund: RefundStatus? = null) {
+    PanelTitle(stringResource(if (s.kind == TxKind.REFUND) R.string.entry_refund_amount else R.string.entry_amount), onDone = null)
+    if (s.kind == TxKind.REFUND && refund != null && refund.left > 0) {
+        val left = RefundRules.fullAmount(refund)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+            QuickButton(stringResource(R.string.entry_refund_full, Money.format(left)), on = s.cents == left, modifier = Modifier.weight(1f)) { s.fillAmount(left) }
+            QuickButton(stringResource(R.string.entry_refund_partial), on = s.cents != left, modifier = Modifier.weight(1f)) {
+                if (s.cents == left) s.fillAmount(0L)
+            }
+        }
+    }
     if (toCard != null && (toCard.payable > 0 || toCard.totalBalance > 0)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
             if (toCard.payable > 0) QuickButton(stringResource(R.string.entry_payable_amount, Money.format(toCard.payable)), on = s.cents == toCard.payable, modifier = Modifier.weight(1f)) {
@@ -99,6 +113,8 @@ internal fun ColumnScope.AmountPanel(s: EntryState, toCard: CardSnapshot?, saveL
         when {
             next == Field.CATEGORY -> stringResource(R.string.entry_next_category)
             next == Field.TO -> stringResource(R.string.entry_next_to)
+            next == Field.PURCHASE -> stringResource(R.string.entry_refund_next_for)
+            s.kind == TxKind.REFUND -> stringResource(R.string.entry_refund_next_credited)
             s.kind == TxKind.TRANSFER -> stringResource(R.string.entry_next_from)
             s.kind == TxKind.INCOME -> stringResource(R.string.entry_next_into)
             else -> stringResource(R.string.entry_next_paid_with)

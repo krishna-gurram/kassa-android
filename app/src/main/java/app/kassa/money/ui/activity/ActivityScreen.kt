@@ -226,7 +226,7 @@ fun ActivityScreen(
                     onLabel = { choosingMonth = true },
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterTile(stringResource(R.string.activity_spending), Money.format(s.spent), Kassa.colors.ink, s.filter == ActivityFilter.EXPENSE, Modifier.weight(1f)) { vm.toggle(ActivityFilter.EXPENSE) }
+                    FilterTile(stringResource(R.string.activity_spending), app.kassa.money.ui.common.spendingText(s.spent), app.kassa.money.ui.common.spendingColor(s.spent), s.filter == ActivityFilter.EXPENSE, Modifier.weight(1f)) { vm.toggle(ActivityFilter.EXPENSE) }
                     FilterTile(stringResource(R.string.activity_income), Money.format(s.income), figureColor(Kassa.colors.positive), s.filter == ActivityFilter.INCOME, Modifier.weight(1f)) { vm.toggle(ActivityFilter.INCOME) }
                 }
             }
@@ -277,7 +277,7 @@ fun ActivityScreen(
                     item(key = "h$day") {
                         val spent = entries.filter { it.kind == TxKind.EXPENSE }.sumOf { it.categoryAmount }
                         // A zero would give away which days had spending, so while hidden every day shows the mask.
-                        DayHeader(dayLabel(day, today), (if (spent > 0 || Money.isHidden) Money.format(spent) else "") + "  \u203a") { onOpenDay(day) }
+                        DayHeader(dayLabel(day, today), (if (spent != 0L || Money.isHidden) app.kassa.money.ui.common.spendingText(spent) else "") + "  \u203a") { onOpenDay(day) }
                     }
                     items(entries, key = { it.id }) { t ->
                         val sel = t.id == selectedId

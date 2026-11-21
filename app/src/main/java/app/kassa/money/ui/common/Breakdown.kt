@@ -124,7 +124,7 @@ fun CategoryBar(c: Category, spent: Long, ref: Long, refKind: RefKind?, refAmoun
         Row(verticalAlignment = Alignment.CenterVertically) {
             CategoryBadge(c, size = 26)
             Text(c.name, style = KassaType.bodyStrong, color = Kassa.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 8.dp))
-            Text(Money.format(spent, wholeDollars = true), style = KassaType.bodyStrong, color = figureColor(if (over) Kassa.colors.attention else Kassa.colors.ink))
+            Text(spendingText(spent, wholeDollars = true), style = KassaType.bodyStrong, color = spendingColor(spent, figureColor(if (over) Kassa.colors.attention else Kassa.colors.ink)))
             if (refKind != null) Text(" " + stringResource(if (refKind == RefKind.BUDGET) R.string.common_of_amount else R.string.common_last_week_amount, Money.format(refAmount, wholeDollars = true)), style = KassaType.tiny, color = Kassa.colors.ink2)
         }
         Box(Modifier.padding(start = 34.dp, top = 6.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(Kassa.colors.track)) {
