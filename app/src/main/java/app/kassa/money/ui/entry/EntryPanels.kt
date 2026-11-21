@@ -106,7 +106,7 @@ internal fun ColumnScope.AmountPanel(s: EntryState, toCard: CardSnapshot?, saveL
             }
         }
     }
-    NumberPad(Modifier.weight(1f), s::pressKey)
+    NumberPad(Modifier, s::pressKey)
     val next = s.missing()
     if (next == null) PrimaryButton(saveLabel, onSave)
     else PrimaryButton(
@@ -189,22 +189,14 @@ internal fun ColumnScope.DatePanel(s: EntryState, today: LocalDate) {
     MonthCalendar(s.calendarMonth, s.date, today, onMonth = { s.calendarMonth = it }, modifier = Modifier.weight(1f), onPick = pick)
 }
 
-/** Notes you've used before; picking one also picks the category it last went with, if none is picked yet. */
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * The note's panel beside the form on a wide screen. The notes used before are not here: they sit in one row just above the keyboard
+ * while the note is typed ([NoteSuggestionRow] through [EntryBody]), where the keyboard can't cover them.
+ */
 @Composable
 internal fun ColumnScope.NotePanel(s: EntryState, ledger: Ledger, frequentNotes: List<String>) {
     PanelTitle(stringResource(R.string.entry_note)) { s.field = null }
     val suggestions = noteSuggestions(frequentNotes, s.note, ledger, s.kind, s.categoryId)
     if (suggestions.isEmpty()) Text(stringResource(R.string.entry_type_merchant), style = KassaType.small, color = Kassa.colors.ink3, modifier = Modifier.padding(4.dp))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        suggestions.forEach { text ->
-            Box(
-                Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50)).background(Kassa.colors.ground).clickable {
-                    s.pickNote(text, ledger.recent.firstOrNull { it.note == text && it.kind == s.kind }?.categoryId)
-                }.padding(horizontal = 14.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text(text, style = KassaType.bodyStrong, color = Kassa.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        }
-    }
     Spacer(Modifier.weight(1f))
 }

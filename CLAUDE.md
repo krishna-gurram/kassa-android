@@ -287,7 +287,9 @@ writing a new control, find the existing one; if it doesn't fit, change it rathe
   a hardcoded `Locale`, or a month name glued to a year; whole dates use `ofLocalizedDate`. No ordinals ("5th") or other
   English-only grammar in new copy.
 - Amounts `AmountField`, names `NameField`, short numbers `DigitsField` (`ui/common/Fields.kt`); the entry and bill
-  pages use `NumberPad`.
+  pages use `NumberPad`, whose rows are a fixed `KEY_HEIGHT`: both pages lay out through `ui/entry/EntryBody.kt` (`EntryBody`), so the pad
+  keeps its full height and the form above it scrolls, and while the note is typed its suggestions are one sideways row of 48dp pills
+  just above the keyboard (`NoteSuggestionRow`; the page's `imePadding` places it).
 - Categories: one picker everywhere (`ui/common/CategoryPicker.kt`). `CategoryPickerPanel` (search, icon grid) and
   `SubcategoryPickerPanel` ("No subcategory", subcategories, "+ New") hold no state about what is being edited: the caller
   passes what is picked and gets the id back. Add entry and the bill page put them on their own state (`EntryState`
@@ -402,8 +404,16 @@ by iOS through `LedgerView`.
   budgets, Activity totals, Coach) is net of refunds on the refund's own date; income filters never see it. A category, day or month may go
   below zero; it is shown as a green plus (`RefundRules.spendingText`, `spendingText`/`spendingColor` in `ui/common/Components.kt`), never
   clamped. A row from a counted list is a refund when `RefundRules.isRefund` says so.
-- **Link:** category required (an expense category, subcategory optional); optional `refundOfId` = an EXPENSE id. Net cost = own share
-  (`categoryAmount`, so a split counts only yours) minus linked refunds (`RefundStatus`: paid, refunded, left, net, permille). Over-refunding is
+- **Link:** category required (an expense category, subcategory optional); optional `refundOfId` = an EXPENSE id. What can be refunded
+  is the WHOLE amount charged: `RefundStatus.paid`/`refunded`/`left`/permille and Full use `amount`; `share`/`shareRefunded`/`net` are yours.
+- **Split purchases (option A, `RefundRules.split`):** a refund splits in the purchase's proportions. You paid: each person's part is
+  refund x their share / amount (whole cents, half up) and comes off what they owe as a `loan_entries` line tied to the refund (negative);
+  your part is the rest (stored as the refund's `myShare`, which `CountedSpending` reads), so the parts add up exactly; a person who already
+  settled ends up owed, on purpose. Someone else paid: the money went back to them, so the refund has no account and the payer as
+  `personId` (the model allows that for REFUND as for EXPENSE); your part is refund x your share / amount (half up) and lowers your
+  spending and what you owe them (a positive line). Net cost = your share minus your parts. Saving a refund writes its lines in the same
+  transaction; deleting it removes them; editing a purchase splits its refunds again (`EntryRepository.resplitRefunds`, iOS
+  `LedgerStore.resplitRefunds` through `EntryBridge.refundSplit`). A deleted purchase's refunds keep their share and lines. Over-refunding is
   allowed; the form says so quietly. Deleting a purchase clears its refunds' link in the same transaction (they stay refunds without a
   purchase; the ConfirmDialog says so); an expense that refunds point at can't change kind (`kindChangeProblem`, both repositories refuse).
   Old returns logged as INCOME stay INCOME; importers and older backups are untouched (`refundOfId` is optional in the file).
@@ -412,6 +422,7 @@ by iOS through `LedgerView`.
   (`Repeats.key`, no brand recognised), then closest amount left, newest, id; search as Activity's (`SearchText`); a count of the fully
   refunded ones left out. Picking prefills category, subcategory and (blank) note; never the account. "Add refund" from a purchase starts
   with its account (the person's own data).
+- The rules are UI-agnostic (a separate refund page is planned) and every figure reaches iOS through `LedgerView`.
 - **Android UI:** the entry page has a fourth kind chip, Refund (Expense, Income, Refund, Transfer). A refund shows Reduces (category),
   Credited to, Date, the note, a "Refund for" line (`LineRow`, the same piece as the Split line) that opens the picker in the bottom panel
   (`Field.PURCHASE`, `PurchasePanel`, as the category and account pickers are panels), Full/Partial above the pad when linked, and "What

@@ -158,20 +158,17 @@ fun EntryPage(
                     }
                 }
             }
-            if (wide) {
-                Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                    Column(Modifier.weight(1f).widthIn(max = 520.dp)) { EntryForm(s, ledger, cards, toCard, wide, noteFocus, refundFor, refundStatus, asPurchase) }
-                    panel(Modifier.weight(1f).fillMaxHeight().padding(bottom = 12.dp))
-                }
-            } else {
-                Column(Modifier.fillMaxSize()) {
-                    if (!s.searching) {
-                        Column(Modifier.padding(horizontal = 16.dp)) { EntryForm(s, ledger, cards, toCard, wide, noteFocus, refundFor, refundStatus, asPurchase) }
-                        Spacer(Modifier.height(10.dp))
-                    }
-                    panel(Modifier.weight(1f).fillMaxWidth())
-                }
-            }
+            // The pad keeps its full height and the form scrolls above it; the note's suggestions sit just above the keyboard.
+            val padShowing = s.field == null || s.field == Field.AMOUNT || (s.field == Field.SPLIT && s.editingShare != null)
+            val suggestions = if (s.field == Field.NOTE) noteSuggestions(notes, s.note, ledger, s.kind, s.categoryId) else emptyList()
+            EntryBody(
+                wide = wide, maxHeight = maxHeight, padShowing = padShowing, showForm = wide || !s.searching,
+                form = { EntryForm(s, ledger, cards, toCard, wide, noteFocus, refundFor, refundStatus, asPurchase) },
+                panel = panel,
+                aboveKeyboard = if (s.field == Field.NOTE) {
+                    { NoteSuggestionRow(suggestions) { text -> s.pickNote(text, ledger.recent.firstOrNull { it.note == text && it.kind == s.kind }?.categoryId) } }
+                } else null,
+            )
         }
     }
 
@@ -251,7 +248,7 @@ private fun EntryForm(
     ) { s.field = Field.SPLIT; s.editingShare = null }
     if (s.kind == TxKind.REFUND) {
         RefundForRow(s, refundFor, ledger)
-        WhatChanges(s, ledger, refundStatus)
+        WhatChanges(s, ledger, refundStatus, refundFor)
     }
     if (asPurchase != null) RefundsLine(ledger.refundStatus(asPurchase), on = s.field == Field.REFUNDS) { s.field = Field.REFUNDS }
     s.error?.let { Text(it, style = KassaType.small, color = Kassa.colors.attention, modifier = Modifier.padding(top = 6.dp)) }

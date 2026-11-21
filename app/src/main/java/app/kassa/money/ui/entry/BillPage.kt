@@ -197,7 +197,7 @@ fun BillPage(
                         BillField.AMOUNT, null -> {
                             PanelTitle(stringResource(R.string.entry_amount), onDone = null)
                             QuickButton(stringResource(R.string.entry_estimate_each_month), on = amount.isEmpty(), modifier = Modifier.fillMaxWidth()) { amount = ""; error = null }
-                            NumberPad(Modifier.weight(1f)) { k -> amount = applyKey(amount, k); error = null }
+                            NumberPad(Modifier) { k -> amount = applyKey(amount, k); error = null }
                             val next = missing()
                             if (next != null) PrimaryButton(
                                 when (next) { BillField.NAME -> stringResource(R.string.entry_next_name); BillField.CATEGORY -> stringResource(R.string.entry_next_category); else -> stringResource(R.string.entry_next_paid_with) },
@@ -272,18 +272,8 @@ fun BillPage(
                 }
             }
 
-            if (wide) {
-                Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                    Column(Modifier.weight(1f).widthIn(max = 520.dp)) { form() }
-                    panel(Modifier.weight(1f).fillMaxHeight().padding(bottom = 12.dp))
-                }
-            } else {
-                Column(Modifier.fillMaxSize()) {
-                    Column(Modifier.padding(horizontal = 16.dp)) { form() }
-                    Spacer(Modifier.height(10.dp))
-                    panel(Modifier.weight(1f).fillMaxWidth())
-                }
-            }
+            // The pad keeps its full height; the form scrolls above it (EntryBody, as on the entry page).
+            EntryBody(wide = wide, maxHeight = maxHeight, padShowing = field == null || field == BillField.AMOUNT, form = form, panel = panel)
         }
     }
 
