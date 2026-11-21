@@ -10,6 +10,7 @@ import app.kassa.money.domain.CurrencyStyle
 import app.kassa.money.domain.Currencies
 import app.kassa.money.domain.EntryField
 import app.kassa.money.domain.EntryRules
+import app.kassa.money.domain.RefundRules
 import app.kassa.money.domain.InputRules
 import app.kassa.money.domain.Money
 import app.kassa.money.domain.PersonField
@@ -207,6 +208,16 @@ object EntryBridge {
     fun isEditable(kind: String, toAccountType: String, belongsToLoanPayment: Boolean, hasPerson: Boolean, isSplit: Boolean): Boolean {
         val k = txKind(kind) ?: return false
         return EntryRules.isEditable(k, accountType(toAccountType), belongsToLoanPayment, hasPerson, isSplit)
+    }
+
+    /**
+     * Why an edit may not change [beforeKind] to [afterKind] (names): an expense that [refundCount] refunds point at stays an expense
+     * (`RefundRules.kindChangeProblem`). Empty when the change is fine.
+     */
+    fun refundKindProblem(beforeKind: String, afterKind: String, refundCount: Int): String {
+        val before = txKind(beforeKind) ?: return ""
+        val after = txKind(afterKind) ?: return ""
+        return RefundRules.kindChangeProblem(before, after, refundCount) ?: ""
     }
 
     /** The moment to store for [epochDay] in the zone [zoneId]; [originalMillis] is the edited entry's (0 for a new one). See `EntryRules.savedMillis`. */

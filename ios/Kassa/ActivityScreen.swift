@@ -394,7 +394,8 @@ struct EntryRowView: View {
 struct EntryBadge: View {
     let entry: EntryRowData
 
-    private var hasCategory: Bool { !entry.badgeText.isEmpty }
+    /// A refund shows the return arrow even though it has a category.
+    private var hasCategory: Bool { !entry.badgeText.isEmpty && entry.kind.name != "Refund" }
 
     private var fill: Color {
         if hasCategory { return Color(argb: entry.badgeColor).opacity(0.22) }

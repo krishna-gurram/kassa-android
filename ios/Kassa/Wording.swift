@@ -19,6 +19,10 @@ enum Wording {
         return String(format: String(localized: key), argument)
     }
 
+    private static func format3(_ key: String.LocalizationValue, _ a: String, _ b: String, _ c: String) -> String {
+        return String(format: String(localized: key), a, b, c)
+    }
+
     // MARK: Accounts
 
     static func groupTitle(_ group: AccountsGroupData) -> String {
@@ -122,6 +126,7 @@ enum Wording {
         if kind.name == "Buy" { return "chart.line.uptrend.xyaxis" }
         if kind.name == "Sell" { return "chart.line.downtrend.xyaxis" }
         if kind.name == "Correction" { return "slider.horizontal.3" }
+        if kind.name == "Refund" { return "arrow.uturn.backward" }
         if kind.name == "PersonIn" || kind.name == "PersonOut" { return "person" }
         return "tag"
     }
@@ -150,6 +155,11 @@ enum Wording {
             words.title = format(e.kind.name == "Buy" ? "entry.bought" : "entry.sold", e.note)
             words.subtitle = e.accountName
             words.note = text("entry.investing")
+        } else if e.kind.name == "Refund" {
+            // Money back on a purchase (Android's refund row): green with a plus, never income.
+            let category = e.categoryName.isEmpty ? uncategorized : e.categoryName
+            words.title = format("entry.refundTitle", e.note.isEmpty ? category : e.note)
+            words.subtitle = e.accountName.isEmpty ? category : category + " · " + e.accountName
         } else if e.kind.name == "PersonIn" || e.kind.name == "PersonOut" {
             if words.title.isEmpty { words.title = personTitle(e) }
             words.subtitle = e.accountName
@@ -160,6 +170,10 @@ enum Wording {
             if !e.myShareText.isEmpty { parts.append(format("entry.yourShare", e.myShareText)) }
             if e.countsAsSpending { parts.append(text("entry.countsAsSpending")) }
             words.subtitle = parts.joined(separator: ", ")
+            // A purchase with refunds: its net cost is the amount, and the line says what was paid and what came back.
+            if !e.refundedText.isEmpty {
+                words.subtitle = format3("entry.paidRefunded", e.categoryName.isEmpty ? uncategorized : e.categoryName, e.refundPaidText, e.refundedText)
+            }
             if !e.accountName.isEmpty {
                 words.note = e.accountName
             } else if !e.personName.isEmpty {
