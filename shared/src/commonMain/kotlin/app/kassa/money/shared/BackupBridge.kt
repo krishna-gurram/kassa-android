@@ -44,6 +44,7 @@ object BackupBridge {
         "amounts=${data.transactions.map { it.amount.toString() }.sorted().joinToString("|")}",
         "notes=${data.transactions.map { it.note }.sorted().joinToString("|")}",
         "loanRates=${data.loanTerms.joinToString("|") { it.rate.toString() }}",
+        "refunds=${data.transactions.filter { it.kind == "REFUND" }.map { "${it.id}:${it.refundOfId ?: 0}" }.sorted().joinToString("|")}",
         "icons=${data.icons.entries.joinToString("|") { it.key + ":" + it.value.size }}",
     ).joinToString("\n")
 }

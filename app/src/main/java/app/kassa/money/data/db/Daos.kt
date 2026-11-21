@@ -37,14 +37,14 @@ interface AccountDao {
 
     /**
      * Balance per account: starting amount, plus income, minus expenses, minus transfers out, plus transfers in, and a
-     * balance correction up or down (kinds ADJUST_IN and ADJUST_OUT).
+     * balance correction up or down (kinds ADJUST_IN and ADJUST_OUT), plus a refund (REFUND credits its account like income).
      * Done in SQL so it stays fast with years of history.
      */
     @Query(
         """
         SELECT a.id AS id,
           a.openingBalance
-          + COALESCE((SELECT SUM(CASE WHEN t.kind IN ('INCOME', 'PERSON_IN', 'SELL', 'ADJUST_IN') THEN t.amount ELSE -t.amount END)
+          + COALESCE((SELECT SUM(CASE WHEN t.kind IN ('INCOME', 'PERSON_IN', 'SELL', 'ADJUST_IN', 'REFUND') THEN t.amount ELSE -t.amount END)
                       FROM transactions t WHERE t.accountId = a.id), 0)
           + COALESCE((SELECT SUM(t.amount) FROM transactions t
                       WHERE t.kind = 'TRANSFER' AND t.toAccountId = a.id), 0) AS balance
@@ -57,7 +57,7 @@ interface AccountDao {
     @Query(
         """
         SELECT a.openingBalance
-          + COALESCE((SELECT SUM(CASE WHEN t.kind IN ('INCOME', 'PERSON_IN', 'SELL', 'ADJUST_IN') THEN t.amount ELSE -t.amount END)
+          + COALESCE((SELECT SUM(CASE WHEN t.kind IN ('INCOME', 'PERSON_IN', 'SELL', 'ADJUST_IN', 'REFUND') THEN t.amount ELSE -t.amount END)
                       FROM transactions t WHERE t.accountId = a.id), 0)
           + COALESCE((SELECT SUM(t.amount) FROM transactions t
                       WHERE t.kind = 'TRANSFER' AND t.toAccountId = a.id), 0)
@@ -160,6 +160,22 @@ interface TransactionDao {
 
     @Query("SELECT * FROM transactions WHERE id = :id")
     suspend fun byId(id: Long): TransactionEntity?
+
+    /** Every refund ever recorded (kind REFUND), linked to a purchase or not. Few rows; Activity and the entry page read them. */
+    @Query("SELECT * FROM transactions WHERE kind = 'REFUND' ORDER BY epochMillis DESC, id DESC")
+    fun observeRefunds(): Flow<List<TransactionEntity>>
+
+    /** How many refunds point at the purchase [purchaseId]. */
+    @Query("SELECT COUNT(*) FROM transactions WHERE refundOfId = :purchaseId")
+    suspend fun refundCount(purchaseId: Long): Int
+
+    /** The purchase [purchaseId] is gone: its refunds stay as refunds without a purchase. */
+    @Query("UPDATE transactions SET refundOfId = NULL WHERE refundOfId = :purchaseId")
+    suspend fun unlinkRefunds(purchaseId: Long)
+
+    /** The newest expenses, for the refund's purchase picker (`RefundPicking` filters and ranks them). */
+    @Query("SELECT * FROM transactions WHERE kind = 'EXPENSE' ORDER BY epochMillis DESC, id DESC LIMIT :limit")
+    suspend fun newestExpenses(limit: Int): List<TransactionEntity>
 
     /** Distinct notes for autocomplete, most used first. */
     @Query("SELECT note FROM transactions WHERE kind = :kind AND note != '' GROUP BY note ORDER BY COUNT(*) DESC LIMIT 400")

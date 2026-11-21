@@ -78,7 +78,7 @@ object BackupJson {
                 "transactions" -> transactions = rows(value) {
                     BackupTransaction(long("id"), string("kind"), long("amount"), longOrNull("accountId"), longOrNull("toAccountId"),
                         longOrNull("categoryId"), longOrNull("personId"), long("epochMillis"), string("note"), longOrNull("myShare"),
-                        stringOrNull("externalId"))
+                        stringOrNull("externalId"), longOrNull("refundOfId"))
                 }
                 "budgets" -> budgets = rows(value) { BackupBudget(long("categoryId"), int("month"), long("amount")) }
                 "people" -> people = rows(value) { BackupPerson(long("id"), string("name"), boolean("archived")) }
@@ -233,7 +233,7 @@ object BackupJson {
         table(o, "transactions", data.transactions) {
             pair("id", it.id).pair("kind", it.kind).pair("amount", it.amount).opt("accountId", it.accountId).opt("toAccountId", it.toAccountId)
                 .opt("categoryId", it.categoryId).opt("personId", it.personId).pair("epochMillis", it.epochMillis).pair("note", it.note)
-                .opt("myShare", it.myShare).opt("externalId", it.externalId)
+                .opt("myShare", it.myShare).opt("externalId", it.externalId).opt("refundOfId", it.refundOfId)
         }
         table(o, "budgets", data.budgets) { pair("categoryId", it.categoryId).pair("month", it.month).pair("amount", it.amount) }
         table(o, "people", data.people) { pair("id", it.id).pair("name", it.name).pair("archived", it.archived) }

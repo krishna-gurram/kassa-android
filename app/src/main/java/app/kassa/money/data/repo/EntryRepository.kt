@@ -9,6 +9,7 @@ import app.kassa.money.domain.InputRules
 import app.kassa.money.domain.LoanEntry
 import app.kassa.money.domain.AccountType
 import app.kassa.money.domain.Money
+import app.kassa.money.domain.RefundRules
 import app.kassa.money.domain.SearchText
 import app.kassa.money.domain.Split
 import app.kassa.money.domain.Transaction
@@ -35,10 +36,17 @@ data class EntryDraft(
     val shares: Map<Long, Long>? = null,
     /** Who paid when it wasn't you. The entry then moves none of your accounts. */
     val paidBy: Long? = null,
+    /** A refund's purchase (an EXPENSE id); null for no purchase and for every other kind. */
+    val refundOfId: Long? = null,
 )
 
 /** Entries: reading them, and saving or deleting one together with its split. */
 class EntryRepository(private val db: KassaDatabase) {
+
+    private companion object {
+        /** How many of the newest expenses the refund's purchase picker reads. */
+        const val PICKER_LIMIT = 5000
+    }
 
     val count: Flow<Int> = db.transactions().observeCount()
 
@@ -58,6 +66,12 @@ class EntryRepository(private val db: KassaDatabase) {
         db.transactions().observeForAccount(accountId).map { rows -> rows.map { it.toDomain() } }
 
     suspend fun get(id: Long): Transaction? = db.transactions().byId(id)?.toDomain()
+
+    /** Every refund ever recorded, newest first (see `RefundRules`). */
+    val refunds: Flow<List<Transaction>> = db.transactions().observeRefunds().map { rows -> rows.map { it.toDomain() } }
+
+    /** The newest expenses, at most [limit], for a refund's purchase picker. */
+    suspend fun newestExpenses(limit: Int = PICKER_LIMIT): List<Transaction> = db.transactions().newestExpenses(limit).map { it.toDomain() }
 
     /** Who shares an entry: person to amount (positive, they owe you; negative, you owe them). */
     suspend fun sharesFor(txId: Long): Map<Long, Long> =
@@ -87,13 +101,23 @@ class EntryRepository(private val db: KassaDatabase) {
             amount = draft.amount,
             accountId = if (paidBy != null) null else draft.accountId,
             toAccountId = if (draft.kind == TxKind.TRANSFER) draft.toAccountId else null,
-            categoryId = if (draft.kind == TxKind.EXPENSE || draft.kind == TxKind.INCOME) draft.categoryId else null,
-            personId = paidBy ?: draft.personId,
+            categoryId = if (draft.kind == TxKind.EXPENSE || draft.kind == TxKind.INCOME || draft.kind == TxKind.REFUND) draft.categoryId else null,
+            personId = if (draft.kind == TxKind.REFUND) null else paidBy ?: draft.personId,
             epochMillis = draft.epochMillis,
             note = InputRules.clean(draft.note),
             myShare = outcome?.myShare,
+            refundOfId = RefundRules.storedLink(draft.kind, draft.refundOfId),
         )
         val before = draft.id?.let { db.transactions().byId(it) }
+        // An expense that refunds point at stays an expense, so no refund ends up linked to income or a transfer.
+        if (before != null) {
+            RefundRules.kindChangeProblem(TxKind.valueOf(before.kind), tx.kind, db.transactions().refundCount(before.id))?.let { throw IllegalArgumentException(it) }
+        }
+        if (tx.kind == TxKind.REFUND) {
+            RefundRules.categoryProblem(tx.categoryId, db.categories().all().map { it.toDomain() })?.let { throw IllegalArgumentException(it) }
+            val purchase = tx.refundOfId?.let { db.transactions().byId(it)?.toDomain() }
+            RefundRules.linkProblem(tx.refundOfId, purchase)?.let { throw IllegalArgumentException(it) }
+        }
         // Only the accounts this save newly touches must be open: an old entry on an account closed since can still be edited.
         val touched = setOfNotNull(tx.accountId, tx.toAccountId) - setOfNotNull(before?.accountId, before?.toAccountId)
         db.requireOpen(*touched.toTypedArray())
@@ -132,8 +156,12 @@ class EntryRepository(private val db: KassaDatabase) {
     /** Inserts an entry as is, for buys and sales that the investment repository records. */
     internal suspend fun insertRaw(t: Transaction): Long = db.transactions().insert(t.toEntity())
 
-    /** Deletes an entry with its split, and stops waiting for it to be explained when it was a transfer into investments. */
+    /**
+     * Deletes an entry with its split, and stops waiting for it to be explained when it was a transfer into investments. A purchase's
+     * refunds stay as refunds without a purchase (their link is cleared in the same transaction).
+     */
     suspend fun delete(id: Long) = db.withTransaction {
+        db.transactions().unlinkRefunds(id)
         db.loans().deleteForTransaction(id)
         db.investmentTransfers().deleteForTransaction(id)
         db.transactions().delete(id)
@@ -154,7 +182,7 @@ class EntryRepository(private val db: KassaDatabase) {
         InputRules.amountProblem(d.amount)?.let { throw IllegalArgumentException(it) }
         InputRules.noteProblem(d.note)?.let { throw IllegalArgumentException(it) }
         when (d.kind) {
-            TxKind.EXPENSE, TxKind.INCOME -> require(d.categoryId != null) { "Pick a category." }
+            TxKind.EXPENSE, TxKind.INCOME, TxKind.REFUND -> require(d.categoryId != null) { "Pick a category." }
             TxKind.TRANSFER -> require(d.toAccountId != null && d.toAccountId != d.accountId) { "Pick where the money went." }
             else -> {}
         }

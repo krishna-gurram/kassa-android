@@ -195,4 +195,34 @@ class MigrationTest {
             }
         }
     }
+
+    @Test
+    fun entriesGainARefundLinkThatIsEmptyForEveryExistingOne() {
+        helper.createDatabase("refunds-v10.db", 10).apply {
+            execSQL(
+                "INSERT INTO transactions (id, kind, amount, accountId, toAccountId, categoryId, personId, epochMillis, note, myShare, externalId) " +
+                    "VALUES (1, 'EXPENSE', 215900, 1, NULL, 2, NULL, 1760000000000, 'New phone', NULL, NULL)"
+            )
+            // An old return logged as income stays income: nothing converts it.
+            execSQL(
+                "INSERT INTO transactions (id, kind, amount, accountId, toAccountId, categoryId, personId, epochMillis, note, myShare, externalId) " +
+                    "VALUES (2, 'INCOME', 74900, 1, NULL, 3, NULL, 1760000100000, 'Phone return', NULL, NULL)"
+            )
+            close()
+        }
+        helper.runMigrationsAndValidate("refunds-v10.db", DATABASE_VERSION, true, *ALL_MIGRATIONS).use { db ->
+            db.query("SELECT kind, amount, refundOfId FROM transactions ORDER BY id").use { c ->
+                c.moveToFirst()
+                assertEquals("EXPENSE", c.getString(0)); assertEquals(215900L, c.getLong(1)); assertTrue(c.isNull(2))
+                c.moveToNext()
+                assertEquals("INCOME", c.getString(0)); assertTrue(c.isNull(2))
+            }
+            // The new column takes a refund's link.
+            db.execSQL(
+                "INSERT INTO transactions (id, kind, amount, accountId, toAccountId, categoryId, personId, epochMillis, note, myShare, externalId, refundOfId) " +
+                    "VALUES (3, 'REFUND', 74900, 1, NULL, 2, NULL, 1760000200000, 'Trade-in', NULL, NULL, 1)"
+            )
+            db.query("SELECT refundOfId FROM transactions WHERE id = 3").use { c -> c.moveToFirst(); assertEquals(1L, c.getLong(0)) }
+        }
+    }
 }

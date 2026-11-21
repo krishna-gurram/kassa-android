@@ -163,5 +163,17 @@ val MIGRATION_9_10 = object : Migration(9, 10) {
     }
 }
 
+/**
+ * v11: refunds. A REFUND entry (stored as text, like ADJUST_IN) may point at the EXPENSE it gives money back on. One nullable
+ * column with its index; every existing entry has none, so balances and figures are unchanged. Old returns logged as INCOME
+ * stay INCOME: nothing converts automatically.
+ */
+val MIGRATION_10_11 = object : Migration(10, 11) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `transactions` ADD COLUMN `refundOfId` INTEGER")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_refundOfId` ON `transactions` (`refundOfId`)")
+    }
+}
+
 /** Every migration, oldest first. */
-val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)

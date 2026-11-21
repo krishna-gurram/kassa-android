@@ -69,7 +69,7 @@ internal class LedgerParts(
                     Transaction(
                         id = t.id, kind = kind, amount = t.amount, accountId = t.accountId, toAccountId = t.toAccountId,
                         categoryId = t.categoryId, epochMillis = t.epochMillis, note = t.note, personId = t.personId,
-                        myShare = t.myShare, externalId = t.externalId,
+                        myShare = t.myShare, externalId = t.externalId, refundOfId = t.refundOfId,
                     )
                 } catch (e: IllegalArgumentException) {
                     null

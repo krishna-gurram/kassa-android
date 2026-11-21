@@ -41,7 +41,11 @@ Rules that matter on every platform:
   1/10000 of a percent. Dates are epoch-day integers (`startDay`, `closedDay`, ...) or epoch milliseconds
   (`epochMillis`, `createdAt`).
 - A budget's `month` is `yyyymm` as an integer (202610), and 0 is the budget for every month.
-- Kinds and types are the stored text (`EXPENSE`, `INCOME`, `TRANSFER`, `ADJUST_IN`, `ADJUST_OUT`, ...).
+- Kinds and types are the stored text (`EXPENSE`, `INCOME`, `TRANSFER`, `ADJUST_IN`, `ADJUST_OUT`, `REFUND`, ...).
+- A `REFUND` entry (schema 11) is money back on a purchase: amount positive, it credits its account like `INCOME`, and its
+  `categoryId` is an expense category. Its optional `refundOfId` is the id of the `EXPENSE` it gives back on; it is left out
+  when there is none and on every other kind. Older files have no `REFUND` entries and no `refundOfId` (read as null); a
+  return logged as `INCOME` stays `INCOME`.
 - Ids are integers that link rows within the file; a restore replaces everything and keeps them.
 
 ## Keeping it in step
@@ -49,7 +53,8 @@ Rules that matter on every platform:
 - A new table or column that holds user data gets an optional JSON field here and in `BackupContents`, plus a line in the
   round-trip tests. Older files must still read.
 - `app/src/test/resources/backup-golden/` holds files written by `tools/make_golden_backups.py` from this page alone (no
-  shared code): `plain.kassa`, `protected.kassa` (password `golden test password`) and `newer.kassa`. `BackupGoldenTest`
+  shared code): `plain.kassa`, `protected.kassa` (password `golden test password`), `newer.kassa` and `refunds.kassa` (the
+  plain file plus a refund linked by `refundOfId` and one without the key). `BackupGoldenTest`
   opens them on Android; the iOS app's tests must open the same files and read the same values.
 - The iOS app's tests (`ios/KassaTests/BackupFileTests.swift`) open the same golden files, through `ios/Kassa/BackupFile.swift`
   (the file) and `shared/.../backup/BackupJson.kt` (the JSON, also tested against them in `shared/src/jvmTest`), and read the

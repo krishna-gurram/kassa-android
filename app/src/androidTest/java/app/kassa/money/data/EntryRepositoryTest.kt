@@ -111,4 +111,38 @@ class EntryRepositoryTest {
         assertFailsWith<IllegalArgumentException> { entries.save(dinner(3_000).copy(accountId = null)) }
         assertTrue(db.transactions().all().isEmpty())
     }
+
+    private fun refund(amount: Long, of: Long?, id: Long? = null) = EntryDraft(
+        id = id, kind = TxKind.REFUND, amount = amount, accountId = card, toAccountId = null, categoryId = food, personId = null,
+        epochMillis = 1_760_100_000_000, note = "Return", refundOfId = of,
+    )
+
+    @Test
+    fun aRefundCreditsItsCardAndKeepsItsPurchase(): Unit = runBlocking {
+        val purchase = entries.save(dinner(9_000))
+        val back = entries.save(refund(4_000, purchase.id))
+        assertEquals(purchase.id, back.refundOfId)
+        assertEquals(food, back.categoryId)
+        // The card owed 9,000 and owes 5,000 after the refund: it credits the account like income.
+        assertEquals(-5_000L, db.accounts().balanceOf(card))
+    }
+
+    @Test
+    fun deletingAPurchaseKeepsItsRefundsWithoutOne(): Unit = runBlocking {
+        val purchase = entries.save(dinner(9_000))
+        val back = entries.save(refund(4_000, purchase.id))
+        entries.delete(purchase.id)
+        val kept = entries.get(back.id)
+        assertEquals(TxKind.REFUND, kept?.kind)
+        assertNull(kept?.refundOfId)
+    }
+
+    @Test
+    fun aPurchaseWithRefundsStaysAnExpenseAndARefundNeedsAnExpense(): Unit = runBlocking {
+        val purchase = entries.save(dinner(9_000))
+        entries.save(refund(4_000, purchase.id))
+        assertFailsWith<IllegalArgumentException> { entries.save(dinner(9_000, id = purchase.id).copy(kind = TxKind.INCOME)) }
+        val income = entries.save(dinner(1_000).copy(kind = TxKind.INCOME))
+        assertFailsWith<IllegalArgumentException> { entries.save(refund(500, income.id)) }
+    }
 }

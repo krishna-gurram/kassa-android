@@ -130,7 +130,7 @@ targets:
     platform: iOS
     sources:
       - path: KassaTests
-      # The golden .kassa files Android's tests open too: the bundle gets plain.kassa, protected.kassa and newer.kassa.
+      # The golden .kassa files Android's tests open too: the bundle gets plain.kassa, protected.kassa, newer.kassa and refunds.kassa.
       - path: ../app/src/test/resources/backup-golden
         buildPhase: resources
       # The demo backup and the figures worked out from its entries alone (demo.kassa, expected.json).

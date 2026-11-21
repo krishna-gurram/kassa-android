@@ -283,6 +283,10 @@ extension LedgerStore {
             }
             if !before.editable { throw WriteRefusal(message: String(localized: "write.entryNotHere")) }
             try self.check(input, before: before)
+            // An expense that refunds point at stays an expense (RefundRules, as Android's EntryRepository refuses).
+            let linked = try self.exists("SELECT 1 FROM transactions WHERE refundOfId = ?", input.id) ? 1 : 0
+            let refusal = EntryBridge.shared.refundKindProblem(beforeKind: before.kind, afterKind: input.kind, refundCount: Int32(linked))
+            if !refusal.isEmpty { throw WriteRefusal(message: refusal) }
             try self.updateRow(input)
             try self.writeSplitLines(input, txId: input.id)
             let toType = try self.accountType(input.toAccountId)
@@ -337,6 +341,10 @@ extension LedgerStore {
             try lines.bindInt(1, id)
             _ = try lines.step()
             try self.deleteWaiting(id)
+            // A purchase's refunds stay as refunds without a purchase, as on Android (`EntryRepository.delete`).
+            let unlink = try self.db.prepare("UPDATE transactions SET refundOfId = NULL WHERE refundOfId = ?")
+            try unlink.bindInt(1, id)
+            _ = try unlink.step()
             let row = try self.db.prepare("DELETE FROM transactions WHERE id = ?")
             try row.bindInt(1, id)
             _ = try row.step()

@@ -120,7 +120,7 @@ doc = {
 # ---------- the expected figures, from the entries alone ----------
 bal = {a["id"]: a["openingBalance"] for a in accounts}
 for t in tx:
-    up = t["kind"] in ("INCOME", "PERSON_IN", "SELL", "ADJUST_IN")
+    up = t["kind"] in ("INCOME", "PERSON_IN", "SELL", "ADJUST_IN", "REFUND")
     bal[t["accountId"]] += t["amount"] if up else -t["amount"]
     if t["kind"] == "TRANSFER": bal[t["toAccountId"]] += t["amount"]
 holdings_value = half_up(12_500_000 * 18_000, 1_000_000)

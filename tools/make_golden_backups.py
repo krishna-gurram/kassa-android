@@ -44,6 +44,14 @@ body = gzip.compress(json.dumps(DOC, ensure_ascii=False, separators=(",", ":")).
 open(os.path.join(out, "plain.kassa"), "wb").write(b"KASSA0" + body)
 key = hashlib.pbkdf2_hmac("sha256", PASSWORD.encode("utf-8"), SALT, 210_000, 32)
 open(os.path.join(out, "protected.kassa"), "wb").write(b"KASSA1" + SALT + IV + AESGCM(key).encrypt(IV, body, None))
+# Schema 11: refunds. A REFUND entry credits its account and may name its purchase with the optional "refundOfId"; one here
+# is linked, one is not (no key at all), so readers show both that the field is read and that it is optional.
+REFUNDS = dict(DOC, transactions=DOC["transactions"] + [
+    {"id": 4, "kind": "REFUND", "amount": 150, "accountId": 1, "categoryId": 1, "epochMillis": 1767225600000, "note": "Latte refund", "refundOfId": 1},
+    {"id": 5, "kind": "REFUND", "amount": 75, "accountId": 2, "categoryId": 1, "epochMillis": 1767225600000, "note": ""},
+])
+open(os.path.join(out, "refunds.kassa"), "wb").write(
+    b"KASSA0" + gzip.compress(json.dumps(REFUNDS, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), mtime=0))
 newer = dict(DOC, version=2)
 open(os.path.join(out, "newer.kassa"), "wb").write(b"KASSA0" + gzip.compress(json.dumps(newer).encode(), mtime=0))
 print("ok")

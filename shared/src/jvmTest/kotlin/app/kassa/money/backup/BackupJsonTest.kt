@@ -69,6 +69,19 @@ class BackupJsonTest {
 
     @Test fun aProtectedGoldenFileParses() = check(BackupJson.parse(jsonOf("protected.kassa", "golden test password")))
 
+    /** The schema 11 golden file: a refund linked to its purchase and one with no "refundOfId" key at all. */
+    @Test fun theRefundsGoldenFileReadsBothRefunds() {
+        val c = BackupJson.parse(jsonOf("refunds.kassa"))
+        assertEquals(listOf(450L, 99999999L, 25000L, 150L, 75L), c.transactions.map { it.amount })
+        val linked = c.transactions.first { it.id == 4L }
+        assertEquals("REFUND", linked.kind)
+        assertEquals(1L, linked.refundOfId)
+        assertNull(c.transactions.first { it.id == 5L }.refundOfId)
+        assertTrue(c.transactions.filter { it.kind != "REFUND" }.all { it.refundOfId == null })
+        assertTrue("refunds=4:1|5:0" in BackupBridge.digest(c).split("\n"))
+        assertEquals(c, BackupJson.parse(BackupJson.write(c)))
+    }
+
     @Test fun aNewerGoldenFileIsRefused() {
         assertFailsWith<NewerVersion> { BackupJson.parse(jsonOf("newer.kassa")) }
         assertEquals("This backup is from a newer version of Kassa. Update Kassa to open it.", BackupBridge.refusal(jsonOf("newer.kassa")))
@@ -144,7 +157,10 @@ class BackupJsonTest {
             groups = listOf(BackupGroup(1, "g", 2)),
             accounts = listOf(BackupAccount(1, "a", "LOAN", 1, -5, 3, 4, 2, 6, true, 1, "ext", "1234", 7, 8)),
             categories = listOf(BackupCategory(1, "c", "EXPENSE", 2, "i", 3, true, true, 4, "x")),
-            transactions = listOf(BackupTransaction(1, "TRANSFER", 5, 1, 2, 3, 4, 6, "n", 7, "e")),
+            transactions = listOf(
+                BackupTransaction(1, "TRANSFER", 5, 1, 2, 3, 4, 6, "n", 7, "e"),
+                BackupTransaction(2, "REFUND", 3, 1, null, 3, null, 7, "back", null, null, refundOfId = 1),
+            ),
             budgets = listOf(BackupBudget(1, 0, 300)),
             people = listOf(BackupPerson(1, "p", true)),
             loans = listOf(BackupLoanEntry(1, 2, -3, 4, "n", 5)),
@@ -158,6 +174,22 @@ class BackupJsonTest {
             icons = mapOf("a.png" to byteArrayOf(1), "b.png" to ByteArray(0)),
         )
         assertEquals(data, BackupJson.parse(BackupJson.write(data)))
+    }
+
+    @Test fun aRefundsLinkIsWrittenOnlyWhenThereIsOneAndOlderFilesReadNone() {
+        val data = BackupData(
+            createdAt = 1, monthStartDay = 1,
+            transactions = listOf(
+                BackupTransaction(1, "EXPENSE", 500, 1, null, 2, null, 10, "Lamp"),
+                BackupTransaction(2, "REFUND", 200, 1, null, 2, null, 20, "Lamp return", refundOfId = 1),
+            ),
+        )
+        val text = BackupJson.write(data)
+        assertEquals(1, Regex("\"refundOfId\"").findAll(text).count())
+        assertEquals(data, BackupJson.parse(text))
+        val old = BackupJson.parse(text.replace(",\"refundOfId\":1", ""))
+        assertEquals(null, old.transactions[1].refundOfId)
+        assertEquals("REFUND", old.transactions[1].kind)
     }
 
     @Test fun missingTablesReadAsEmptyAndUnknownKeysAreSkipped() {
