@@ -46,12 +46,16 @@ internal fun sampleContents() = BackupContents(
         TransactionEntity(5, "EXPENSE", 10_740, 1, null, 2, null, 1_760_000_400_000, "Car loan interest", null, null),
         TransactionEntity(6, "ADJUST_IN", 2_480, 3, null, null, null, 1_760_000_500_000, "", null, null),
         TransactionEntity(7, "ADJUST_OUT", 1_000, 1, null, null, null, 1_760_000_500_000, "", null, null),
-        TransactionEntity(8, "REFUND", 1_500, 2, null, 2, null, 1_760_000_600_000, "Corner market return", null, null, refundOfId = 1),
+        // A refund of the split purchase 1: your part is its share, Alex's part comes off what Alex owes (line 3).
+        TransactionEntity(8, "REFUND", 1_500, 2, null, 2, null, 1_760_000_600_000, "Corner market return", 500, null, refundOfId = 1),
         TransactionEntity(9, "REFUND", 700, 1, null, 2, null, 1_760_000_700_000, "Price match", null, null),
     ),
     budgets = listOf(BudgetEntity(1, 0, 40_000), BudgetEntity(1, 202610, 45_000)),
     people = listOf(PersonEntity(1, "Sam", false), PersonEntity(2, "Alex", true)),
-    loans = listOf(LoanEntryEntity(1, 2, 4_000, 1_760_000_100_000, "Corner market", 1), LoanEntryEntity(2, 1, -1_500, 1_760_000_200_000, "Dinner, Sam paid", 2)),
+    loans = listOf(
+        LoanEntryEntity(1, 2, 4_000, 1_760_000_100_000, "Corner market", 1), LoanEntryEntity(2, 1, -1_500, 1_760_000_200_000, "Dinner, Sam paid", 2),
+        LoanEntryEntity(3, 2, -1_000, 1_760_000_600_000, "Corner market return", 8),
+    ),
     bills = listOf(RecurringEntity(1, "Rent", 1, 1, 1, 120_000, true, 202609)),
     holdings = listOf(HoldingEntity(1, 1, "VTI", 2_500_000, 25_050, 1_760_000_000_000, 21_333), HoldingEntity(2, 1, "SCHD", 80_000_000, 2_750, 1_760_000_000_000)),
         trades = listOf(TradeEntity(1, 3, "VTI", 2_500_000, 25_050)),
@@ -144,6 +148,9 @@ class BackupContentsTest {
         assertEquals("REFUND", back.transactions.first { it.id == 8L }.kind)
         assertEquals(1L, back.transactions.first { it.id == 8L }.refundOfId)
         assertEquals(null, back.transactions.first { it.id == 9L }.refundOfId)
+        // Its share and the line tied to it come back too.
+        assertEquals(500L, back.transactions.first { it.id == 8L }.myShare)
+        assertEquals(listOf(-1_000L), back.loans.filter { it.txId == 8L }.map { it.amount })
         assertTrue(back.transactions.filter { it.kind != "REFUND" }.all { it.refundOfId == null })
         // A backup made before schema 11 has no refundOfId on any entry.
         val old = JsonTree.edit(sampleContents().toJson(encode)) { root -> JsonTree.rows(root, "transactions").forEach { it.remove("refundOfId") } }

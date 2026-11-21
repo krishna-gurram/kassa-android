@@ -165,6 +165,10 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE kind = 'REFUND' ORDER BY epochMillis DESC, id DESC")
     fun observeRefunds(): Flow<List<TransactionEntity>>
 
+    /** The refunds that point at the purchase [purchaseId]. */
+    @Query("SELECT * FROM transactions WHERE refundOfId = :purchaseId ORDER BY id")
+    suspend fun refundsOf(purchaseId: Long): List<TransactionEntity>
+
     /** How many refunds point at the purchase [purchaseId]. */
     @Query("SELECT COUNT(*) FROM transactions WHERE refundOfId = :purchaseId")
     suspend fun refundCount(purchaseId: Long): Int

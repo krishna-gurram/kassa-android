@@ -181,8 +181,10 @@ class BackupJsonTest {
             createdAt = 1, monthStartDay = 1,
             transactions = listOf(
                 BackupTransaction(1, "EXPENSE", 500, 1, null, 2, null, 10, "Lamp"),
-                BackupTransaction(2, "REFUND", 200, 1, null, 2, null, 20, "Lamp return", refundOfId = 1),
+                BackupTransaction(2, "REFUND", 200, 1, null, 2, null, 20, "Lamp return", myShare = 100, refundOfId = 1),
             ),
+            // The split refund's line (Sam's part off what Sam owes) is an ordinary loan entry tied to the refund.
+            loans = listOf(BackupLoanEntry(1, 5, 250, 10, "Lamp", 1), BackupLoanEntry(2, 5, -100, 20, "Lamp return", 2)),
         )
         val text = BackupJson.write(data)
         assertEquals(1, Regex("\"refundOfId\"").findAll(text).count())

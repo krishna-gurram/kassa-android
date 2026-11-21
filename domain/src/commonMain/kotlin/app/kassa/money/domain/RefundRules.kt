@@ -4,12 +4,17 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 
 /**
- * Where a purchase stands with its refunds, in cents. [paid] is the person's own share of the purchase (`categoryAmount`, so a
- * split expense counts only what was theirs); [refunded] is what its linked refunds gave back so far.
+ * Where a purchase stands with its refunds, in cents. [paid] is the whole amount charged (`amount`) and [refunded] what its linked
+ * refunds gave back so far, in total: that is what can be refunded. [share] is the person's own share of the purchase
+ * (`categoryAmount`; the whole amount unless it was split) and [shareRefunded] their parts of those refunds (each refund's own
+ * `myShare`, see [RefundRules.split]), which is what spending and the net cost read.
  */
-data class RefundStatus(val paid: Long, val refunded: Long, val count: Int) {
-    /** What the purchase cost in the end: paid minus refunded. Below zero only when refunds came to more than was paid. */
-    val net: Long get() = paid - refunded
+data class RefundStatus(val paid: Long, val refunded: Long, val count: Int, val share: Long = paid, val shareRefunded: Long = refunded) {
+    /** What the purchase cost the person in the end: their share minus their parts of its refunds. Below zero only when those parts came to more. */
+    val net: Long get() = share - shareRefunded
+
+    /** The purchase was split, so the person's share differs from what was charged. */
+    val isSplit: Boolean get() = share != paid
 
     /** What can still be refunded before the purchase is fully refunded; never below zero. */
     val left: Long get() = (paid - refunded).coerceAtLeast(0L)
@@ -19,8 +24,8 @@ data class RefundStatus(val paid: Long, val refunded: Long, val count: Int) {
     /** Nothing is left to refund. A purchase with refunds over what was paid is fully refunded too. */
     val fullyRefunded: Boolean get() = refunded >= paid
 
-    /** Refunds came to more than was paid, so the net cost is in the person's favour (green with a plus, Style's colour rule). */
-    val inFavour: Boolean get() = refunded > paid
+    /** The person's parts of the refunds came to more than their share, so the net cost is in their favour (green with a plus, Style's colour rule). */
+    val inFavour: Boolean get() = net < 0L
 
     /** How much of [paid] was given back, in parts per thousand (0 to 1000): the progress bar. */
     val refundedPermille: Int
@@ -28,6 +33,17 @@ data class RefundStatus(val paid: Long, val refunded: Long, val count: Int) {
             paid <= 0L -> if (refunded > 0L) 1000 else 0
             else -> ((refunded.coerceIn(0L, paid) * 1000L) / paid).toInt()
         }
+}
+
+/**
+ * How a refund of a purchase splits, in the same proportions as the purchase. [myPart] is the person's own part (stored as the refund's
+ * `myShare` when [split], and what spending drops by); [lines] are the `loan_entries` to write tied to the refund (person to amount,
+ * the opposite direction of the purchase's lines); [payer] is the person who paid the purchase when it was not the user, in which case
+ * the refund went to them and no account of the user's is credited.
+ */
+data class RefundSplit(val myPart: Long, val lines: List<Pair<Long, Long>>, val payer: Long?, val split: Boolean) {
+    /** What the refund stores as its `myShare`: the person's part when the purchase was split, else none (the whole refund is theirs). */
+    val storedShare: Long? get() = if (split) myPart else null
 }
 
 /** What saving a refund changes: its category's spending for the month it posts in, and its account's balance. */
@@ -53,14 +69,16 @@ object RefundRules {
     const val PICKER_DAYS = 60
 
     /** True for a refund, as stored ([TxKind.REFUND]) or as spending sees it after [CountedSpending.apply] (an expense with a share below zero). */
-    fun isRefund(t: Transaction): Boolean = t.kind == TxKind.REFUND || (t.kind == TxKind.EXPENSE && (t.myShare ?: 0L) < 0L)
+    fun isRefund(t: Transaction): Boolean =
+        // Only a refund ever has a link (storedLink), which also covers a split refund whose part of yours is zero.
+        t.kind == TxKind.REFUND || (t.kind == TxKind.EXPENSE && (t.refundOfId != null || (t.myShare ?: 0L) < 0L))
 
     /**
-     * [t], a refund, as spending sees it: an EXPENSE in the same category, on the same day, whose share is minus its amount, so sums of
-     * `categoryAmount` go down by the refund. Same id, account, amount, note and link.
+     * [t], a refund, as spending sees it: an EXPENSE in the same category, on the same day, whose share is minus the person's part (its
+     * own `myShare`, else its amount), so sums of `categoryAmount` go down by that part. Same id, account, person, amount, note and link.
      */
     fun asSpending(t: Transaction): Transaction =
-        if (t.kind != TxKind.REFUND) t else t.copy(kind = TxKind.EXPENSE, myShare = -t.amount, toAccountId = null, personId = null)
+        if (t.kind != TxKind.REFUND) t else t.copy(kind = TxKind.EXPENSE, myShare = -(t.myShare ?: t.amount), toAccountId = null)
 
     /** The refunds linked to [purchaseId], newest first (ties by id), without [exceptId] (the refund being edited). */
     fun refundsOf(purchaseId: Long, refunds: Iterable<Transaction>, exceptId: Long? = null): List<Transaction> =
@@ -72,9 +90,48 @@ object RefundRules {
         refunds.filter { it.kind == TxKind.REFUND && it.refundOfId != null }.groupBy { it.refundOfId!! }
 
     /** Where [purchase] stands with its linked refunds, leaving out [exceptId] (the refund being edited, so its own amount is not counted twice). */
-    fun status(purchase: Transaction, refunds: Iterable<Transaction>, exceptId: Long? = null): RefundStatus {
-        val mine = refundsOf(purchase.id, refunds, exceptId)
-        return RefundStatus(purchase.categoryAmount, mine.sumOf { it.amount }, mine.size)
+    fun status(purchase: Transaction, refunds: Iterable<Transaction>, exceptId: Long? = null): RefundStatus =
+        statusOf(purchase, refundsOf(purchase.id, refunds, exceptId))
+
+    /** [purchase]'s status from [linked], its refunds: the whole amount and what came back, and the person's share and their parts. */
+    fun statusOf(purchase: Transaction, linked: List<Transaction>): RefundStatus = RefundStatus(
+        paid = purchase.amount, refunded = linked.sumOf { it.amount }, count = linked.size,
+        share = purchase.categoryAmount, shareRefunded = linked.sumOf { it.categoryAmount },
+    )
+
+    /**
+     * How a refund of [amount] on [purchase] splits (see [RefundSplit]); [lines] are the `loan_entries` (only those tied to the purchase
+     * count). The rule follows [Split.outcome]:
+     * - You paid and split it: each person's part is the refund times their share of the whole amount, in whole cents rounded half up,
+     *   and comes off what they owe you (a negative line); your part is what is left, so the parts add up to the refund exactly. If
+     *   someone has already settled, this leaves you owing them, which is right.
+     * - Someone else paid: the money went back to them. Your part is the refund times your share of the whole amount (half up); it
+     *   lowers your spending and what you owe the payer (a positive line), and no account of yours is credited. What the others owe
+     *   the payer isn't yours to track, as on the purchase.
+     * - Not split, no purchase or no amount: the whole refund is yours and there are no lines.
+     */
+    fun split(purchase: Transaction?, lines: List<LoanEntry>, amount: Long): RefundSplit {
+        if (purchase == null || purchase.kind != TxKind.EXPENSE || purchase.amount <= 0L) return RefundSplit(amount, emptyList(), null, false)
+        val total = purchase.amount
+        val payer = if (purchase.accountId == null) purchase.personId else null
+        if (payer != null) {
+            val part = Wide.mulDivHalfUp(amount, purchase.categoryAmount.coerceIn(0L, total), total)
+            return RefundSplit(part, if (part != 0L) listOf(payer to part) else emptyList(), payer, true)
+        }
+        val shares = lines.filter { it.transactionId == purchase.id }.groupBy { it.personId }
+            .mapValues { (_, rows) -> rows.sumOf { it.amount } }.filterValues { it > 0L }.toList().sortedBy { it.first }
+        if (shares.isEmpty()) return RefundSplit(amount, emptyList(), null, false)
+        val parts = shares.map { (person, share) -> person to Wide.mulDivHalfUp(amount, share, total) }.toMutableList()
+        var mine = amount - parts.sumOf { it.second }
+        // Each part rounded up by half a cent can leave you below zero when your share is about nothing: take it back from the last ones.
+        var i = parts.lastIndex
+        while (mine < 0L && i >= 0) {
+            val take = minOf(-mine, parts[i].second)
+            parts[i] = parts[i].first to parts[i].second - take
+            mine += take
+            i--
+        }
+        return RefundSplit(mine, parts.filter { it.second != 0L }.map { it.first to -it.second }, null, true)
     }
 
     /** A refund of [amount] is bigger than what is left of the purchase: allowed, but the form says so quietly. */
@@ -85,11 +142,12 @@ object RefundRules {
 
     /**
      * What saving a refund of [amount] changes. [categorySpent] is the spending of its top-level category in the budget month it posts
-     * in, and [balance] its account's balance, both without the refund being edited (if any). The account's balance goes up by the
-     * amount whatever its kind: on a card or debt that is what is owed going down.
+     * in, and [balance] its account's balance, both without the refund being edited (if any). Spending drops by [myPart] (the person's
+     * part, [RefundSplit.myPart]; the whole refund when it was not split); the account's balance goes up by the whole amount whatever its
+     * kind: on a card or debt that is what is owed going down.
      */
-    fun effect(categorySpent: Long, balance: Long, amount: Long): RefundEffect =
-        RefundEffect(categorySpent, categorySpent - amount, balance, balance + amount)
+    fun effect(categorySpent: Long, balance: Long, amount: Long, myPart: Long = amount): RefundEffect =
+        RefundEffect(categorySpent, categorySpent - myPart, balance, balance + amount)
 
     /** The problem with linking a refund to [purchase] (looked up from [refundOfId]); null when the link is fine or there is none. */
     fun linkProblem(refundOfId: Long?, purchase: Transaction?): String? = when {
@@ -174,7 +232,7 @@ object RefundPicking {
         val words = words(note)
         for (t in searched) {
             val mine = linked[t.id].orEmpty()
-            val status = RefundStatus(t.categoryAmount, mine.sumOf { it.amount }, mine.size)
+            val status = RefundRules.statusOf(t, mine)
             if (status.fullyRefunded) { hidden++; continue }
             if (amount > 0L && status.left < amount) continue
             rows.add(Row(t, status, shared(words, words(t.note))))

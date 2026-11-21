@@ -104,12 +104,78 @@ class RefundRulesTest {
     }
 
     @Test
-    fun aSplitPurchaseRefundsAgainstYourShare() {
-        val dinner = Transaction(id = 7, kind = TxKind.EXPENSE, amount = 9_000, accountId = 11, categoryId = 3, epochMillis = at(2026, 11, 10), myShare = 3_000)
-        val s = RefundRules.status(dinner, listOf(refund(8, 1_000, 7, category = 3)))
-        assertEquals(3_000, s.paid)
-        assertEquals(2_000, s.left)
-        assertEquals(2_000, RefundRules.fullAmount(s))
+    fun aSplitPurchaseIsRefundableInFullAndRefundsSplitLikeThePurchase() {
+        // 354.58 on your card, split equally with Sam: your share 177.29, Sam owes you 177.29.
+        val dinner = Transaction(id = 7, kind = TxKind.EXPENSE, amount = 35_458, accountId = 11, categoryId = 3, epochMillis = at(2026, 11, 10), myShare = 17_729)
+        val lines = listOf(LoanEntry(id = 1, personId = 50, amount = 17_729, epochMillis = at(2026, 11, 10), transactionId = 7))
+        val full = RefundRules.split(dinner, lines, 35_458)
+        assertEquals(17_729, full.myPart)
+        assertEquals(listOf(50L to -17_729L), full.lines)
+        assertTrue(full.split)
+        assertEquals(17_729L, full.storedShare)
+        assertNull(full.payer)
+        // An odd refund: Sam's part rounds half up, the remainder is yours, and the parts add up to the refund.
+        val odd = RefundRules.split(dinner, lines, 10_001)
+        assertEquals(listOf(50L to -5_001L), odd.lines)
+        assertEquals(5_000, odd.myPart)
+        val back = refund(8, 10_001, 7, category = 3, account = 11).copy(myShare = odd.storedShare)
+        val s = RefundRules.status(dinner, listOf(back))
+        assertEquals(35_458, s.paid)
+        assertEquals(10_001, s.refunded)
+        assertEquals(25_457, s.left)
+        assertEquals(25_457, RefundRules.fullAmount(s))
+        assertEquals(17_729, s.share)
+        assertEquals(5_000, s.shareRefunded)
+        assertEquals(12_729, s.net)
+        assertTrue(s.isSplit)
+        // Spending drops by your part only; the account is credited the whole refund.
+        val counted = CountedSpending.apply(listOf(dinner, back), emptyList(), emptyMap(), categories)
+        assertEquals(12_729L, Patterns.spent(counted, LocalDate(2026, 11, 1), LocalDate(2026, 11, 30), zone))
+        assertEquals(10_001, back.effectOn(11))
+        // What Sam owes: 177.29 less his part.
+        val refundLines = odd.lines.map { (p, a) -> LoanEntry(personId = p, amount = a, epochMillis = back.epochMillis, transactionId = 8) }
+        assertEquals(12_728L, personBalance(50, lines + refundLines, emptyList()))
+    }
+
+    @Test
+    fun threeWayRoundingNeverLeavesYouBelowZero() {
+        // 1.00 split between two others at 0.50 each: your share is 0. A 0.01 refund rounds each of theirs up.
+        val tiny = Transaction(id = 9, kind = TxKind.EXPENSE, amount = 100, accountId = 11, categoryId = 3, epochMillis = at(2026, 11, 3), myShare = 0)
+        val lines = listOf(
+            LoanEntry(personId = 50, amount = 50, epochMillis = 0, transactionId = 9),
+            LoanEntry(personId = 51, amount = 50, epochMillis = 0, transactionId = 9),
+        )
+        val r = RefundRules.split(tiny, lines, 1)
+        assertEquals(0, r.myPart)
+        assertEquals(-1L, r.lines.sumOf { it.second })
+        // Lines of other entries are not the purchase's.
+        assertEquals(RefundSplit(500, emptyList(), null, false), RefundRules.split(tiny.copy(id = 99), lines, 500))
+    }
+
+    @Test
+    fun aRefundOfAPurchaseSomeoneElsePaidLowersYourShareAndWhatYouOweThem() {
+        // Sam paid 90.00 and you owe him your 30.00.
+        val gift = Transaction(id = 12, kind = TxKind.EXPENSE, amount = 9_000, accountId = null, personId = 50, categoryId = 3, epochMillis = at(2026, 11, 4), myShare = 3_000)
+        val owe = listOf(LoanEntry(personId = 50, amount = -3_000, epochMillis = 0, transactionId = 12))
+        val r = RefundRules.split(gift, owe, 4_500)
+        assertEquals(1_500, r.myPart)
+        assertEquals(50L, r.payer)
+        assertEquals(listOf(50L to 1_500L), r.lines)
+        // No account of yours: the refund carries the payer instead, like the purchase.
+        val back = Transaction(id = 13, kind = TxKind.REFUND, amount = 4_500, accountId = null, personId = 50, categoryId = 3, epochMillis = at(2026, 11, 6), myShare = 1_500, refundOfId = 12)
+        assertEquals(0, back.effectOn(11))
+        assertEquals(-1_500L, personBalance(50, owe + LoanEntry(personId = 50, amount = 1_500, epochMillis = 0, transactionId = 13), emptyList()))
+        val counted = CountedSpending.apply(listOf(gift, back), emptyList(), emptyMap(), categories)
+        assertEquals(1_500L, Patterns.spent(counted, LocalDate(2026, 11, 1), LocalDate(2026, 11, 30), zone))
+        assertEquals(1_500, RefundRules.status(gift, listOf(back)).net)
+    }
+
+    @Test
+    fun aPurchaseThatWasNotSplitGivesTheWholeRefundToYou() {
+        val r = RefundRules.split(phone, emptyList(), 74_900)
+        assertEquals(RefundSplit(74_900, emptyList(), null, false), r)
+        assertNull(r.storedShare)
+        assertEquals(RefundSplit(500, emptyList(), null, false), RefundRules.split(null, emptyList(), 500))
     }
 
     @Test

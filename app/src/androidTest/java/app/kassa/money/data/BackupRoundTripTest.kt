@@ -133,7 +133,7 @@ class BackupRoundTripTest {
             TransactionEntity(6, "ADJUST_IN", 2_480, 3, null, null, null, 1_760_000_500_000, "", null, null),
             TransactionEntity(7, "ADJUST_OUT", 1_000, 1, null, null, null, 1_760_000_500_000, "", null, null),
             // Refunds (schema 11): one linked to its purchase, one with none.
-            TransactionEntity(8, "REFUND", 1_500, 2, null, 2, null, 1_760_000_600_000, "Corner market return", null, null, refundOfId = 1),
+            TransactionEntity(8, "REFUND", 1_500, 2, null, 2, null, 1_760_000_600_000, "Corner market return", 500, null, refundOfId = 1),
             TransactionEntity(9, "REFUND", 700, 1, null, 2, null, 1_760_000_700_000, "Price match", null, null),
         ),
         budgets = listOf(BudgetEntity(1, 0, 40_000), BudgetEntity(1, 202610, 45_000)),
@@ -141,6 +141,8 @@ class BackupRoundTripTest {
         loans = listOf(
             LoanEntryEntity(1, 2, 4_000, 1_760_000_100_000, "Corner market", 1),
             LoanEntryEntity(2, 1, -1_500, 1_760_000_200_000, "Dinner, Sam paid", 2),
+            // The split refund's line: Alex's part comes off what Alex owes.
+            LoanEntryEntity(3, 2, -1_000, 1_760_000_600_000, "Corner market return", 8),
         ),
         bills = listOf(RecurringEntity(1, "Rent", 1, 1, 1, 120_000, true, 202609)),
         holdings = listOf(HoldingEntity(1, 1, "VTI", 2_500_000, 25_050, 1_760_000_000_000, 21_333), HoldingEntity(2, 1, "SCHD", 80_000_000, 2_750, 1_760_000_000_000)),

@@ -186,7 +186,8 @@ data class Transaction(
         require(amount >= 0) { "Amounts are stored positive, got $amount" }
         require(kind != TxKind.TRANSFER || toAccountId != null) { "A transfer needs a destination account" }
         require(kind !in PERSON_KINDS || personId != null) { "A person payment needs a person" }
-        require(accountId != null || (kind == TxKind.EXPENSE && personId != null)) { "Only an expense someone else paid can skip the account" }
+        // A refund of a purchase someone else paid went back to them, so it has the payer and no account (see RefundRules.split).
+        require(accountId != null || ((kind == TxKind.EXPENSE || kind == TxKind.REFUND) && personId != null)) { "Only an expense someone else paid, or its refund, can skip the account" }
     }
 
     /** What this entry adds to category spending or income. */

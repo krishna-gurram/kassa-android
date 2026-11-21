@@ -69,9 +69,13 @@ internal fun RefundForRow(s: EntryState, purchase: Transaction?, ledger: Ledger)
     when {
         purchase != null -> {
             val cat = purchase.categoryId?.let { ledger.categoryById[it] }
+            // What can be refunded is the whole amount charged; a split one also says your share.
+            val sub = if (purchase.categoryAmount != purchase.amount)
+                stringResource(R.string.entry_refund_for_sub_split, dayText(purchase, ledger), Money.format(purchase.amount), Money.format(purchase.categoryAmount))
+            else stringResource(R.string.entry_refund_for_sub, dayText(purchase, ledger), Money.format(purchase.amount))
             LineRow(
                 label, purchase.note.ifBlank { cat?.name ?: stringResource(R.string.common_uncategorized) },
-                sub = stringResource(R.string.entry_refund_for_sub, dayText(purchase, ledger), Money.format(purchase.categoryAmount)),
+                sub = sub,
                 on = s.field == Field.PURCHASE, onClick = { s.field = Field.PURCHASE },
             )
         }
@@ -87,7 +91,7 @@ internal fun RefundForRow(s: EntryState, purchase: Transaction?, ledger: Ledger)
  * account's balance (what is owed, on a card or debt), and that it is not income. Over-refunding is allowed; a quiet line says so.
  */
 @Composable
-internal fun WhatChanges(s: EntryState, ledger: Ledger, status: RefundStatus?) {
+internal fun WhatChanges(s: EntryState, ledger: Ledger, status: RefundStatus?, purchase: Transaction?) {
     val top = Spending.topOf(s.categoryId, ledger.categoryById) ?: return
     if (s.cents <= 0) return
     val period = Period.containing(s.date, ledger.monthStartDay)
@@ -97,7 +101,9 @@ internal fun WhatChanges(s: EntryState, ledger: Ledger, status: RefundStatus?) {
     val account = s.accountId?.let { ledger.accountById[it] }
     val stored = ledger.accounts.balances[account?.id] ?: 0L
     val balance = stored - (s.editing?.takeIf { it.accountId == account?.id }?.let { if (RefundRules.isRefund(it)) it.amount else 0L } ?: 0L)
-    val effect = RefundRules.effect(spent, balance, s.cents)
+    // Spending drops by your part only when the purchase was split (RefundRules.split).
+    val myPart = RefundRules.split(purchase, ledger.people.loans, s.cents).myPart
+    val effect = RefundRules.effect(spent, balance, s.cents, myPart)
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Text(stringResource(R.string.entry_refund_what_changes), style = KassaType.label, color = Kassa.colors.ink2)
         // While hidden, no before and after: an arrow between two masks would still say which way a figure moved.

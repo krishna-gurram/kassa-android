@@ -19,6 +19,7 @@
 
     <string name="entry_refund_for">Refund for</string>
     <string name="entry_refund_for_sub">%1$s · paid %2$s</string>
+    <string name="entry_refund_for_sub_split">%1$s · paid %2$s · your share %3$s</string>
     <string name="entry_refund_a_purchase">A purchase</string>
     <string name="entry_refund_pick_hint">Choose the purchase this money came back on</string>
     <string name="entry_refund_no_purchase">No purchase logged</string>

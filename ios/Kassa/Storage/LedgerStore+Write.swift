@@ -289,6 +289,8 @@ extension LedgerStore {
             if !refusal.isEmpty { throw WriteRefusal(message: refusal) }
             try self.updateRow(input)
             try self.writeSplitLines(input, txId: input.id)
+            // An edited purchase: its refunds split again by its new amount and shares (Android's `EntryRepository.resplitRefunds`).
+            if input.kind == "EXPENSE" { try self.resplitRefunds(input.id) }
             let toType = try self.accountType(input.toAccountId)
             if EntryBridge.shared.waitsForExplanation(kind: input.kind, toAccountType: toType) {
                 let wait = try self.db.prepare(
@@ -301,6 +303,56 @@ extension LedgerStore {
                 _ = try wait.step()
             } else {
                 try self.deleteWaiting(input.id)
+            }
+        }
+    }
+
+    /// Rewrites the `myShare` and the lines of every refund of purchase [purchaseId] from the purchase as it now is
+    /// (`EntryBridge.refundSplit`, `RefundRules.split` in :domain). Who the money went back to stays as it was saved.
+    private func resplitRefunds(_ purchaseId: Int64) throws {
+        struct Refund { let id: Int64; let amount: Int64; let epochMillis: Int64; let note: String }
+        var refunds: [Refund] = []
+        let find = try db.prepare("SELECT id, amount, epochMillis, note FROM transactions WHERE refundOfId = ? ORDER BY id")
+        try find.bindInt(1, purchaseId)
+        while try find.step() {
+            refunds.append(Refund(id: find.columnInt(0) ?? 0, amount: find.columnInt(1) ?? 0, epochMillis: find.columnInt(2) ?? 0, note: find.columnText(3) ?? ""))
+        }
+        if refunds.isEmpty { return }
+        let purchase = try db.prepare("SELECT amount, myShare, accountId, personId FROM transactions WHERE id = ?")
+        try purchase.bindInt(1, purchaseId)
+        guard try purchase.step() else { return }
+        let amount = purchase.columnInt(0) ?? 0
+        let share = purchase.columnInt(1)
+        let account = purchase.columnInt(2) ?? 0
+        let person = purchase.columnInt(3) ?? 0
+        var parts: [String] = []
+        let lines = try db.prepare("SELECT personId, amount FROM loan_entries WHERE txId = ?")
+        try lines.bindInt(1, purchaseId)
+        while try lines.step() {
+            parts.append("\(lines.columnInt(0) ?? 0):\(lines.columnInt(1) ?? 0)")
+        }
+        let text = parts.joined(separator: ",")
+        for refund in refunds {
+            let plan: RefundSplitData = EntryBridge.shared.refundSplit(
+                purchaseAmount: amount, hasShare: share != nil, purchaseMyShare: share ?? 0, purchaseAccountId: account,
+                purchasePersonId: person, purchaseLines: text, refundAmount: refund.amount
+            )
+            let update = try db.prepare("UPDATE transactions SET myShare = ? WHERE id = ?")
+            try update.bindInt(1, plan.hasShare ? plan.myShare : nil)
+            try update.bindInt(2, refund.id)
+            _ = try update.step()
+            let clear = try db.prepare("DELETE FROM loan_entries WHERE txId = ?")
+            try clear.bindInt(1, refund.id)
+            _ = try clear.step()
+            let owed: [SplitOwedData] = plan.lines
+            for line in owed {
+                let insert = try db.prepare("INSERT INTO loan_entries (personId, amount, epochMillis, note, txId) VALUES (?, ?, ?, ?, ?)")
+                try insert.bindInt(1, line.personId)
+                try insert.bindInt(2, line.amount)
+                try insert.bindInt(3, refund.epochMillis)
+                try insert.bindText(4, refund.note)
+                try insert.bindInt(5, refund.id)
+                _ = try insert.step()
             }
         }
     }

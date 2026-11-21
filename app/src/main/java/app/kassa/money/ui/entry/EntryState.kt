@@ -99,7 +99,7 @@ internal class EntryState(val start: EntryStart, zone: TimeZone, today: LocalDat
     // The split: who shares it, who paid (null: you), and exact shares when not equal.
     var splitPeople by mutableStateOf(start.splitWith)
         private set
-    var paidBy by mutableStateOf(start.paidBy)
+    var paidBy by mutableStateOf(start.paidBy ?: start.refundOf?.takeIf { it.accountId == null }?.personId)
     var exact by mutableStateOf(start.shares.isNotEmpty() && start.shares != Split.equalShares(editing?.amount ?: prefill?.amount ?: 0L, start.splitWith))
         private set
     var exactShares by mutableStateOf(start.shares)
@@ -139,7 +139,8 @@ internal class EntryState(val start: EntryStart, zone: TimeZone, today: LocalDat
             else -> Split.equalShares(cents, splitPeople)
         }
     val myShare: Long get() = cents - shares.values.sum()
-    val someoneElsePaid: Boolean get() = kind == TxKind.EXPENSE && paidBy != null
+    /** An expense someone else paid, or a refund of one (it went back to them, so no account of yours is credited). */
+    val someoneElsePaid: Boolean get() = (kind == TxKind.EXPENSE || kind == TxKind.REFUND) && paidBy != null
 
     /**
      * What's typed and which panel is open, as plain strings, so the page survives the activity being recreated (folding,
@@ -192,7 +193,7 @@ internal class EntryState(val start: EntryStart, zone: TimeZone, today: LocalDat
         TxKind.REFUND -> when {
             forPurchase && refundOfId == null -> Field.PURCHASE
             categoryId == null -> Field.CATEGORY
-            accountId == null -> Field.ACCOUNT
+            accountId == null && !someoneElsePaid -> Field.ACCOUNT
             else -> null
         }
         else -> when { categoryId == null -> Field.CATEGORY; accountId == null && !someoneElsePaid -> Field.ACCOUNT; else -> null }
@@ -216,12 +217,14 @@ internal class EntryState(val start: EntryStart, zone: TimeZone, today: LocalDat
      */
     fun linkPurchase(purchase: Transaction) {
         refundOfId = purchase.id; forPurchase = true; error = null
+        // A purchase someone else paid was refunded to them: the refund has their name instead of an account.
+        paidBy = if (purchase.accountId == null) purchase.personId else null
         purchase.categoryId?.let { categoryId = it }
         if (note.isBlank()) note = purchase.note.take(InputRules.NOTE_MAX)
     }
 
     /** "No purchase logged": the refund stands on its own and only reduces its category. */
-    fun noPurchase() { refundOfId = null; forPurchase = false; error = null }
+    fun noPurchase() { refundOfId = null; forPurchase = false; paidBy = null; error = null }
 
     /** Full: the refund is what is left to refund on its purchase. */
     fun fillAmount(cents: Long) { amount = if (cents > 0) centsToInput(cents) else ""; error = null }
@@ -231,9 +234,12 @@ internal class EntryState(val start: EntryStart, zone: TimeZone, today: LocalDat
         if (k == kind) return
         // A refund and an expense both use expense categories, so the category stays between the two.
         val keepCategory = (k == TxKind.REFUND && kind == TxKind.EXPENSE) || (k == TxKind.EXPENSE && kind == TxKind.REFUND)
+        val was = kind
         kind = k; error = null
         if (!keepCategory) categoryId = null
         if (k != TxKind.REFUND) refundOfId = null
+        // A refund's payer comes only from the purchase it is linked to.
+        if (k == TxKind.REFUND || was == TxKind.REFUND) paidBy = null
         if (k == TxKind.TRANSFER && accountId?.let { accounts[it]?.type?.hasStatement } == true) accountId = null
         if (k != TxKind.TRANSFER) toAccountId = null
         field = if (amount.isEmpty()) Field.AMOUNT else missing()

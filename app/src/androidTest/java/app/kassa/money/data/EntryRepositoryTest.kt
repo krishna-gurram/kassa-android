@@ -145,4 +145,32 @@ class EntryRepositoryTest {
         val income = entries.save(dinner(1_000).copy(kind = TxKind.INCOME))
         assertFailsWith<IllegalArgumentException> { entries.save(refund(500, income.id)) }
     }
+
+    @Test
+    fun aRefundOfASplitPurchaseSplitsLikeItAndFollowsItsEdits(): Unit = runBlocking {
+        val purchase = entries.save(dinner(9_000, splitWith = listOf(sam)))
+        val back = entries.save(refund(3_001, purchase.id))
+        // Sam's part rounds half up; yours is the rest. The card gets the whole refund.
+        assertEquals(1_500L, back.myShare)
+        assertEquals(mapOf(sam to -1_501L), owed(back.id))
+        assertEquals(-5_999L, db.accounts().balanceOf(card))
+        // The purchase is now split three ways: the refund's parts follow, in the same transaction.
+        entries.save(dinner(9_000, splitWith = listOf(sam, alex), id = purchase.id))
+        assertEquals(1_001L, entries.get(back.id)?.myShare)
+        assertEquals(mapOf(sam to -1_000L, alex to -1_000L), owed(back.id))
+        // Deleting the refund removes its lines.
+        entries.delete(back.id)
+        assertEquals(emptyMap<Long, Long>(), owed(back.id))
+    }
+
+    @Test
+    fun aRefundOfWhatSomeoneElsePaidGoesBackToThemAndLowersWhatYouOwe(): Unit = runBlocking {
+        val purchase = entries.save(dinner(3_000, splitWith = listOf(sam), paidBy = sam))
+        val back = entries.save(refund(1_000, purchase.id).copy(accountId = null))
+        assertNull(back.accountId)
+        assertEquals(sam, back.personId)
+        assertEquals(500L, back.myShare)
+        assertEquals(mapOf(sam to 500L), owed(back.id))
+        assertEquals(0L, db.accounts().balanceOf(card))
+    }
 }

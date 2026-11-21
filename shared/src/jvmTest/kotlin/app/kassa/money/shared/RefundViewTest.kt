@@ -3,6 +3,8 @@ package app.kassa.money.shared
 import app.kassa.money.backup.BackupAccount
 import app.kassa.money.backup.BackupCategory
 import app.kassa.money.backup.BackupData
+import app.kassa.money.backup.BackupLoanEntry
+import app.kassa.money.backup.BackupPerson
 import app.kassa.money.backup.BackupTransaction
 import app.kassa.money.domain.Money
 import kotlin.test.Test
@@ -75,5 +77,43 @@ class RefundViewTest {
         val masked = hidden.days.first { it.epochDay == 20_465 }.entries.single()
         assertEquals(Money.MASK, masked.amountText)
         assertEquals(Tone.Ink, masked.amountTone)
+    }
+
+    @Test
+    fun theStoreSplitsARefundLikeItsPurchase() {
+        // 354.58 on the card, Sam owes 177.29: a 100.01 refund gives Sam 50.01 (half up) and you the rest.
+        val split = EntryBridge.refundSplit(35_458, true, 17_729, 3, 0, "7:17729", 10_001)
+        assertEquals(true, split.hasShare)
+        assertEquals(5_000L, split.myShare)
+        assertEquals(listOf(SplitOwedData(7, -5_001)), split.lines)
+        // Someone else paid: your part lowers what you owe them.
+        val theirs = EntryBridge.refundSplit(9_000, true, 3_000, 0, 7, "7:-3000", 4_500)
+        assertEquals(1_500L, theirs.myShare)
+        assertEquals(listOf(SplitOwedData(7, 1_500)), theirs.lines)
+        // Not split: the whole refund is yours, nothing to write.
+        val plain = EntryBridge.refundSplit(2_000, false, 0, 3, 0, "", 500)
+        assertEquals(false, plain.hasShare)
+        assertEquals(emptyList(), plain.lines)
+    }
+
+    @Test
+    fun aSplitPurchasesNetCostIsYourShareLessYourParts() {
+        KassaCore.installDefaults()
+        val d = data().copy(
+            transactions = listOf(
+                BackupTransaction(1, "EXPENSE", 35_458, 3, null, 1, null, at(20_465), "Dinner", myShare = 17_729),
+                BackupTransaction(2, "REFUND", 10_001, 3, null, 1, null, at(20_467), "", myShare = 5_000, refundOfId = 1),
+            ),
+            people = listOf(BackupPerson(7, "Sam", false)),
+            loans = listOf(BackupLoanEntry(1, 7, 17_729, at(20_465), "Dinner", 1), BackupLoanEntry(2, 7, -5_001, at(20_467), "", 2)),
+        )
+        val m = LedgerView(d, null).activity(2026, 1, false, today, "UTC")
+        // Spending is your share less your part; the card got the whole refund.
+        assertEquals("$127.29", m.spendingText)
+        val dinner = m.days.first { it.epochDay == 20_465 }.entries.single()
+        assertEquals("$127.29", dinner.amountText)
+        assertEquals("$354.58", dinner.refundPaidText)
+        assertEquals("$100.01", dinner.refundedText)
+        assertEquals(-(35_458L - 10_001L), LedgerView(d, null).balances[3])
     }
 }
