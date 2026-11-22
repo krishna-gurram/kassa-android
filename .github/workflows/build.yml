@@ -273,7 +273,7 @@ jobs:
           if gh api "repos/${{ github.repository }}/releases?per_page=30" --jq '.[] | select(.draft | not) | .body' | grep -q "${GITHUB_SHA::7}"; then
             echo "Already published ${GITHUB_SHA::7}"; exit 0
           fi
-          VERSION="v0.2.${{ needs.build.outputs.build_number }}"
+          VERSION="v1.0.${{ needs.build.outputs.build_number }}"
           mv app-release.apk "kassa-$VERSION.apk"
           mv app-release.aab "kassa-$VERSION.aab"
           gh release create "$VERSION" "kassa-$VERSION.apk" "kassa-$VERSION.aab" -R "${{ github.repository }}" \
