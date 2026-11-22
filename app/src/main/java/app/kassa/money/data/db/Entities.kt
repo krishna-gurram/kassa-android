@@ -70,7 +70,7 @@ data class CategoryEntity(
 
 @Entity(
     tableName = "transactions",
-    indices = [Index("epochMillis"), Index("accountId"), Index("toAccountId"), Index("categoryId"), Index("personId")],
+    indices = [Index("epochMillis"), Index("accountId"), Index("toAccountId"), Index("categoryId"), Index("personId"), Index("refundOfId")],
 )
 data class TransactionEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -84,6 +84,8 @@ data class TransactionEntity(
     val note: String,
     val myShare: Long?,
     val externalId: String?,
+    /** A REFUND's purchase: the id of the EXPENSE it gives money back on. Null for every other kind, and for a refund with no purchase. */
+    val refundOfId: Long? = null,
 )
 
 @Entity(tableName = "budgets", primaryKeys = ["categoryId", "month"])
@@ -251,9 +253,10 @@ fun Category.toEntity() = CategoryEntity(
 fun TransactionEntity.toDomain() = Transaction(
     id = id, kind = TxKind.valueOf(kind), amount = amount, accountId = accountId, toAccountId = toAccountId,
     categoryId = categoryId, personId = personId, epochMillis = epochMillis, note = note, myShare = myShare, externalId = externalId,
+    refundOfId = refundOfId,
 )
 fun Transaction.toEntity() = TransactionEntity(
-    id, kind.name, amount, accountId, toAccountId, categoryId, personId, epochMillis, note, myShare, externalId,
+    id, kind.name, amount, accountId, toAccountId, categoryId, personId, epochMillis, note, myShare, externalId, refundOfId,
 )
 
 fun Budget.toEntity() = BudgetEntity(categoryId, month, amount)

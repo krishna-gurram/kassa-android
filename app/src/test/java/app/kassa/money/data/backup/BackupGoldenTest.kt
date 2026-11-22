@@ -34,6 +34,16 @@ class BackupGoldenTest {
 
     @Test fun aPlainFileFromAnotherWriterOpens() = check(read(file("plain.kassa"), null))
 
+    /** Schema 11: a refund linked to its purchase, and one written without the optional "refundOfId". */
+    @Test fun refundsFromAnotherWriterOpen() {
+        val c = read(file("refunds.kassa"), null)
+        assertEquals(listOf(450L, 99999999L, 25000L, 150L, 75L), c.transactions.map { it.amount })
+        assertEquals("REFUND", c.transactions[3].kind)
+        assertEquals(1L, c.transactions[3].refundOfId)
+        assertEquals(null, c.transactions[4].refundOfId)
+        assertTrue(c.transactions.take(3).all { it.refundOfId == null })
+    }
+
     @Test fun aProtectedFileFromAnotherWriterOpens() = check(read(file("protected.kassa"), password))
 
     @Test fun aProtectedFileFromAnotherWriterStillChecksThePassword() {

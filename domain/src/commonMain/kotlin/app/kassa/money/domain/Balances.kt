@@ -24,7 +24,7 @@ object Balances {
 
     /** What an entry does to the balance of the account it is on: up for the money-in kinds, down for everything else. */
     private fun signed(t: Transaction): Long = when (t.kind) {
-        TxKind.INCOME, TxKind.PERSON_IN, TxKind.SELL, TxKind.ADJUST_IN -> t.amount
+        TxKind.INCOME, TxKind.PERSON_IN, TxKind.SELL, TxKind.ADJUST_IN, TxKind.REFUND -> t.amount
         else -> -t.amount
     }
 }

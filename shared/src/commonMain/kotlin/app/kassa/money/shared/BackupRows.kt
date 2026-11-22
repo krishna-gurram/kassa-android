@@ -132,20 +132,20 @@ object BackupRows {
         ),
 
         Table(
-            "transactions", "id:i kind:t amount:i accountId:i toAccountId:i categoryId:i personId:i epochMillis:i note:t myShare:i externalId:t",
+            "transactions", "id:i kind:t amount:i accountId:i toAccountId:i categoryId:i personId:i epochMillis:i note:t myShare:i externalId:t refundOfId:i",
             { it.transactions.size },
             { d, r ->
                 val x = d.transactions[r]
                 listOf(
                     n(x.id), x.kind, n(x.amount), n(x.accountId), n(x.toAccountId), n(x.categoryId), n(x.personId), n(x.epochMillis),
-                    x.note, n(x.myShare), x.externalId,
+                    x.note, n(x.myShare), x.externalId, n(x.refundOfId),
                 )
             },
             { c ->
                 BackupTransaction(
                     id = c.long(0), kind = c.text(1), amount = c.long(2), accountId = c.longOrNull(3), toAccountId = c.longOrNull(4),
                     categoryId = c.longOrNull(5), personId = c.longOrNull(6), epochMillis = c.long(7), note = c.text(8),
-                    myShare = c.longOrNull(9), externalId = c.textOrNull(10),
+                    myShare = c.longOrNull(9), externalId = c.textOrNull(10), refundOfId = c.longOrNull(11),
                 )
             },
         ),

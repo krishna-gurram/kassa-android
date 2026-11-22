@@ -132,6 +132,12 @@ enum class TxKind {
     ADJUST_IN,
     /** A balance correction that lowers the account's balance. See [ADJUST_IN]. */
     ADJUST_OUT,
+    /**
+     * Money given back on a purchase (a return, trade-in or price match). It credits its account like income (a bank balance
+     * goes up; a card or debt owes less) but is never income: it counts against spending in its expense category on its own
+     * date ([CountedSpending.apply]). [Transaction.refundOfId] may name the EXPENSE it gives back on. Stored as text. See [RefundRules].
+     */
+    REFUND,
 }
 
 /** Someone you split costs with or lend to. Their balance lives in [LoanEntry] rows and person transactions. */
@@ -173,12 +179,15 @@ data class Transaction(
     /** When an expense was split, the part that is yours. Category totals use this. */
     val myShare: Long? = null,
     val externalId: String? = null,
+    /** A [TxKind.REFUND]'s purchase: the id of the EXPENSE it gives back on. Null for every other kind and for a refund with no purchase. */
+    val refundOfId: Long? = null,
 ) {
     init {
         require(amount >= 0) { "Amounts are stored positive, got $amount" }
         require(kind != TxKind.TRANSFER || toAccountId != null) { "A transfer needs a destination account" }
         require(kind !in PERSON_KINDS || personId != null) { "A person payment needs a person" }
-        require(accountId != null || (kind == TxKind.EXPENSE && personId != null)) { "Only an expense someone else paid can skip the account" }
+        // A refund of a purchase someone else paid went back to them, so it has the payer and no account (see RefundRules.split).
+        require(accountId != null || ((kind == TxKind.EXPENSE || kind == TxKind.REFUND) && personId != null)) { "Only an expense someone else paid, or its refund, can skip the account" }
     }
 
     /** What this entry adds to category spending or income. */
@@ -197,7 +206,7 @@ val PERSON_KINDS = setOf(TxKind.PERSON_OUT, TxKind.PERSON_IN)
 
 fun Transaction.effectOn(accountId: Long): Long = when (kind) {
     TxKind.EXPENSE, TxKind.PERSON_OUT, TxKind.BUY -> if (this.accountId == accountId) -amount else 0
-    TxKind.INCOME, TxKind.PERSON_IN, TxKind.SELL, TxKind.ADJUST_IN -> if (this.accountId == accountId) amount else 0
+    TxKind.INCOME, TxKind.PERSON_IN, TxKind.SELL, TxKind.ADJUST_IN, TxKind.REFUND -> if (this.accountId == accountId) amount else 0
     TxKind.ADJUST_OUT -> if (this.accountId == accountId) -amount else 0
     TxKind.TRANSFER -> when (accountId) {
         this.accountId -> -amount

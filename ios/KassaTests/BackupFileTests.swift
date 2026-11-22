@@ -52,6 +52,16 @@ final class BackupFileTests: XCTestCase {
         try checkGolden(BackupFile.open(try golden("plain"), password: nil))
     }
 
+    /// Schema 11: a refund linked to its purchase and one with no "refundOfId" key, as Android's BackupGoldenTest reads them.
+    func testOpensTheRefundsGoldenFile() throws {
+        let json = try BackupFile.open(try golden("refunds"), password: nil)
+        let data = try BackupBridge.shared.parse(text: json)
+        let facts = BackupBridge.shared.digest(data: data).components(separatedBy: "\n")
+        XCTAssertTrue(facts.contains("refunds=4:1|5:0"), "\(facts)")
+        XCTAssertTrue(facts.contains("amounts=150|25000|450|75|99999999"), "\(facts)")
+        XCTAssertEqual(BackupBridge.shared.summary(data: data), "5 entries, 3 accounts, 2 categories")
+    }
+
     func testOpensTheProtectedGoldenFile() throws {
         try checkGolden(BackupFile.open(try golden("protected"), password: password))
     }

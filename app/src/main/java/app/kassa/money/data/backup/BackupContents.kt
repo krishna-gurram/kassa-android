@@ -134,7 +134,8 @@ data class BackupContents(
                         }
                         "transactions" -> transactions = r.rows {
                             TransactionEntity(long("id"), string("kind"), long("amount"), longOrNull("accountId"), longOrNull("toAccountId"),
-                                longOrNull("categoryId"), longOrNull("personId"), long("epochMillis"), string("note"), longOrNull("myShare"), stringOrNull("externalId"))
+                                longOrNull("categoryId"), longOrNull("personId"), long("epochMillis"), string("note"), longOrNull("myShare"), stringOrNull("externalId"),
+                                longOrNull("refundOfId"))
                         }
                         "budgets" -> budgets = r.rows { BudgetEntity(long("categoryId"), int("month"), long("amount")) }
                         "people" -> people = r.rows { PersonEntity(long("id"), string("name"), boolean("archived")) }
@@ -248,7 +249,7 @@ internal class BackupWriter(private val o: JsonOut, private val encodeBytes: (By
             o.beginObject()
                 .pair("id", it.id).pair("kind", it.kind).pair("amount", it.amount).opt("accountId", it.accountId).opt("toAccountId", it.toAccountId)
                 .opt("categoryId", it.categoryId).opt("personId", it.personId).pair("epochMillis", it.epochMillis).pair("note", it.note)
-                .opt("myShare", it.myShare).opt("externalId", it.externalId)
+                .opt("myShare", it.myShare).opt("externalId", it.externalId).opt("refundOfId", it.refundOfId)
             o.endObject()
         }
     }

@@ -47,6 +47,7 @@ import app.kassa.money.domain.Money
 import app.kassa.money.domain.OverviewTiles
 import app.kassa.money.domain.Names
 import app.kassa.money.domain.Patterns
+import app.kassa.money.domain.RefundRules
 import app.kassa.money.domain.Person
 import app.kassa.money.domain.PersonHistory
 import app.kassa.money.domain.PersonPayment
@@ -154,7 +155,7 @@ data class AccountsData(
 )
 
 /** What an Activity row is, for its icon, wording and layout. A loan principal that counts as spending is an [Expense]. */
-enum class EntryKind { Expense, Income, Transfer, CardPayment, Buy, Sell, PersonIn, PersonOut, Correction }
+enum class EntryKind { Expense, Income, Transfer, CardPayment, Buy, Sell, PersonIn, PersonOut, Correction, Refund }
 
 /** One entry of Activity. Empty text means "none". */
 data class EntryRowData(
@@ -188,6 +189,12 @@ data class EntryRowData(
     val personPayment: Boolean,
     /** The `loan_payments` row this entry belongs to, whatever its kind (0 for none): it opens the loan payment sheet. */
     val loanPaymentId: Long,
+    /**
+     * A purchase with linked refunds (`RefundRules.status`): what was paid (your share) and what came back, as money text; both empty
+     * otherwise. [amountText] is then the net cost (ink; green with a plus only when refunds came to more than was paid).
+     */
+    val refundPaidText: String = "",
+    val refundedText: String = "",
 )
 
 /** One day of Activity: newest first, with what was spent that day (empty when nothing was, except while hidden). */
@@ -552,6 +559,8 @@ class LedgerView(data: BackupData, fallbackCurrency: String?) {
     internal val balances: Map<Long, Long> = Balances.of(accounts, transactions)
     private val loanIndex = LoanEntryIndex(parts.loanPayments, parts.loanTerms)
     private val splitEntryIds: Set<Long> = parts.loanEntries.mapNotNull { it.transactionId }.toSet()
+    /** Linked refunds by purchase id, from every entry (see `RefundRules`). */
+    private val refundsByPurchase: Map<Long, List<Transaction>> by lazy { RefundRules.byPurchase(transactions) }
 
     /**
      * The arrangement the person made (Accounts > Order > Your order). A backup carries it but not the sort, so a backup
@@ -775,7 +784,16 @@ class LedgerView(data: BackupData, fallbackCurrency: String?) {
         var amount = Money.format(t.amount)
         var tone = Tone.Ink
         var muted = false
-        when (t.kind) {
+        var paidText = ""
+        var refundedText = ""
+        // A refund as stored, or as spending sees it (an expense with a share below zero: RefundRules.asSpending).
+        val refund = RefundRules.isRefund(t)
+        if (refund) {
+            kind = EntryKind.Refund
+            amount = Money.format(t.amount, showPlus = true)
+            // Money back is green by what it is, like income.
+            tone = Tone.Green
+        } else when (t.kind) {
             TxKind.ADJUST_IN, TxKind.ADJUST_OUT -> {
                 kind = EntryKind.Correction
                 amount = BalanceCorrection.describe(BalanceCorrection.shown(t, account?.type?.isDebt == true))
@@ -804,9 +822,19 @@ class LedgerView(data: BackupData, fallbackCurrency: String?) {
                 // Income is green by what it is, not by its size, so it stays green while hidden.
                 tone = Tone.Green
             }
-            TxKind.EXPENSE -> Unit
+            TxKind.EXPENSE -> {
+                // A purchase with refunds shows its net cost: ink, green with a plus only past what was paid.
+                if (refundsByPurchase[t.id] != null) {
+                    val status = RefundRules.status(t, refundsByPurchase[t.id].orEmpty())
+                    paidText = Money.format(status.paid)
+                    refundedText = Money.format(status.refunded)
+                    amount = if (status.inFavour) Money.format(-status.net, showPlus = true) else Money.format(status.net)
+                    if (status.inFavour && !Money.isHidden) tone = Tone.Green
+                }
+            }
+            TxKind.REFUND -> Unit
         }
-        val share = t.myShare?.takeIf { it != t.amount }?.let { Money.format(it) } ?: ""
+        val share = if (refund) "" else t.myShare?.takeIf { it != t.amount }?.let { Money.format(it) } ?: ""
         return EntryRowData(
             id = t.id,
             epochMillis = t.epochMillis,
@@ -824,9 +852,12 @@ class LedgerView(data: BackupData, fallbackCurrency: String?) {
             amountText = amount,
             amountTone = tone,
             amountMuted = muted,
-            editable = isEditable(t, to),
+            // The iOS entry page has no refund form yet, so a refund row opens nothing there.
+            editable = !refund && isEditable(t, to),
             personPayment = (t.kind == TxKind.PERSON_IN || t.kind == TxKind.PERSON_OUT) && !loanIndex.isLoanEntry(t.id),
             loanPaymentId = loanIndex.paymentIdFor(t.id),
+            refundPaidText = paidText,
+            refundedText = refundedText,
         )
     }
 

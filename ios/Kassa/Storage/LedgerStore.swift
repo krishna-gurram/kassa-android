@@ -75,6 +75,15 @@ final class LedgerStore {
         let version = try db.userVersion()
         if version == Schema.version { return }
         if version > Schema.version { throw LedgerStoreError.newerDatabase }
+        if version == 10 {
+            try db.transaction { () throws -> Void in
+                for sql in Schema.upgradeFrom10 {
+                    try db.exec(sql)
+                }
+                try db.setUserVersion(Schema.version)
+            }
+            return
+        }
         if version != 0 { throw LedgerStoreError.unsupportedDatabase }
         try db.transaction { () throws -> Void in
             for sql in Schema.statements {
@@ -101,7 +110,7 @@ final class LedgerStore {
 
     // MARK: Facts
 
-    /// `PRAGMA user_version`: 10 for this code.
+    /// `PRAGMA user_version`: 11 for this code.
     func schemaVersion() throws -> Int {
         return try db.userVersion()
     }

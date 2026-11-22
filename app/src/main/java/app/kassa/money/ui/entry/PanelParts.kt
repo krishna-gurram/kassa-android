@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -140,9 +141,12 @@ internal fun QuickButton(label: String, on: Boolean, modifier: Modifier, onClick
     ) { Text(label, style = KassaType.bodyStrong, color = Kassa.colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center) }
 }
 
+/** The height of one row of the number pad. Fixed, so the pad never shrinks when the form above it grows: the form scrolls instead (see [EntryBody]). */
+internal val KEY_HEIGHT: Dp = 58.dp
+
 /**
- * Keys that fill whatever height the panel has, so the pad is as big as the screen allows. Sends "0"-"9", "." or "del"
- * (the point key shows the phone's decimal mark). The digits follow the font size up to 130%, since the keys don't grow.
+ * Four rows of keys, each [KEY_HEIGHT] tall whatever the page holds. Sends "0"-"9", "." or "del" (the point key shows the phone's
+ * decimal mark). The digits follow the font size up to 130%, since the keys don't grow.
  */
 @Composable
 internal fun NumberPad(modifier: Modifier, onKey: (String) -> Unit) {
@@ -152,7 +156,7 @@ internal fun NumberPad(modifier: Modifier, onKey: (String) -> Unit) {
     val decimalText = stringResource(R.string.entry_decimal_mark)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         keys.chunked(3).forEach { row ->
-            Row(Modifier.weight(1f).heightIn(max = 64.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.height(KEY_HEIGHT), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { k ->
                     Box(
                         Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(Kassa.colors.ground).clickable(role = Role.Button) { onKey(k) },

@@ -212,3 +212,13 @@ fun balanceColor(type: app.kassa.money.domain.AccountType, balance: Long): Color
  */
 @Composable
 fun figureColor(color: Color): Color = if (Money.isHidden) Kassa.colors.ink else color
+
+/**
+ * A spending figure. Refunds can take a period's spending below zero; that is in your favour, so it reads as a plus (green through
+ * [spendingColor]) instead of a minus, and nothing clamps it (see `RefundRules`). While hidden it is the mask like any amount.
+ */
+fun spendingText(cents: Long, wholeDollars: Boolean = false): String = app.kassa.money.domain.RefundRules.spendingText(cents, wholeDollars)
+
+/** The color of a [spendingText] figure: green when refunds took it below zero (plain while hidden), else [plain]. */
+@Composable
+fun spendingColor(cents: Long, plain: Color = Kassa.colors.ink): Color = if (cents < 0) figureColor(Kassa.colors.positive) else plain

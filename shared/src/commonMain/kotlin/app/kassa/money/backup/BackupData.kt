@@ -51,6 +51,8 @@ data class BackupTransaction(
     val note: String,
     val myShare: Long? = null,
     val externalId: String? = null,
+    /** A REFUND's purchase (an EXPENSE id). Optional: older files read null. */
+    val refundOfId: Long? = null,
 )
 
 data class BackupBudget(val categoryId: Long, val month: Int, val amount: Long)

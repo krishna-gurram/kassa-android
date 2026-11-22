@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Refunds: the refund page, an expense's Refunds panel and lists (see RefundRules and RefundForm). -->
+<resources>
+    <string name="entry_refund_kind">Refund</string>
+    <string name="entry_refund_add">Add refund</string>
+    <string name="entry_refund_add_another">Add another refund</string>
+    <string name="entry_refund_add_hint">Return, trade-in or price match on this purchase</string>
+    <string name="entry_refund_edit">Edit refund</string>
+    <string name="entry_refund_save">Save refund</string>
+    <string name="entry_refund_saved">Refund of %1$s saved. Not counted as income.</string>
+    <string name="entry_refund_full">Full · %1$s</string>
+    <string name="entry_refund_partial">Partial</string>
+    <string name="entry_refund_reduces">Reduces</string>
+    <string name="entry_refund_credited_to">Credited to</string>
+    <string name="entry_refund_next_credited">Next: credited to</string>
+
+    <string name="entry_refund_for">Refund for</string>
+    <string name="entry_refund_no_purchase">No purchase logged</string>
+    <string name="entry_refund_no_match">No purchase matches</string>
+
+    <string name="entry_refund_category_month">%1$s · %2$s</string>
+    <string name="entry_refund_before_after">%1$s → %2$s</string>
+    <string name="entry_refund_balance_of">%1$s balance</string>
+    <string name="entry_refund_owed_on">%1$s owed</string>
+    <string name="entry_refund_not_income">Not counted as income.</string>
+    <string name="entry_refund_over_left">More than the %1$s left to refund on this purchase.</string>
+
+    <string name="entry_refund_refunds">Refunds</string>
+    <string name="entry_refund_net_cost">Net cost</string>
+    <string name="entry_refund_net_cost_is">Net cost %1$s</string>
+    <string name="entry_refund_refunded_of">Refunded %1$s of %2$s</string>
+    <string name="entry_refund_paid">Paid</string>
+    <string name="entry_refund_paid_on">%1$s · %2$s</string>
+    <string name="entry_refund_delete_purchase_body">%1$s, %2$s. Its refunds stay as refunds without a purchase. Balances update right away. This can\'t be undone.</string>
+
+    <string name="entry_refund_row_title">Refund · %1$s</string>
+    <string name="entry_refund_paid_refunded">%1$s · paid %2$s, %3$s refunded</string>
+
+    <!-- The refund page: the purchase picker first, then the form. -->
+    <string name="entry_refund_recent_purchases">RECENT PURCHASES</string>
+    <string name="entry_refund_search_purchases">Search note, store or amount</string>
+    <string name="entry_refund_no_purchase_hint">Pick the category it reduces instead</string>
+    <string name="entry_refund_paid_by_name">Paid by %1$s</string>
+    <string name="entry_refund_row_split">split, your share %1$s</string>
+    <string name="entry_refund_row_left">%1$s left</string>
+    <plurals name="entry_refund_picker_foot">
+        <item quantity="one">Last %1$d day, newest first. Search finds older ones. Fully refunded purchases are hidden.</item>
+        <item quantity="other">Last %1$d days, newest first. Search finds older ones. Fully refunded purchases are hidden.</item>
+    </plurals>
+    <string name="entry_refund_card_sub">%1$s · %2$s · paid %3$s</string>
+    <string name="entry_refund_card_sub_split">%1$s · %2$s · paid %3$s, your share %4$s</string>
+    <string name="entry_refund_change">Change</string>
+    <string name="entry_refund_pick_one">Pick one</string>
+    <string name="entry_refund_went_back_to">Went back to</string>
+    <string name="entry_refund_next_reduces">Next: reduces</string>
+    <string name="entry_refund_lowers">Lowers %1$s for %2$s. Not counted as income.</string>
+    <string name="entry_refund_details">Details</string>
+    <string name="entry_refund_less">Less</string>
+    <string name="entry_refund_your_part">Your share</string>
+    <string name="entry_refund_owes_less">%1$s owes you less</string>
+    <string name="entry_refund_you_owe_less">You owe %1$s less</string>
+
+    <!-- The entry page: the note and Split row, typing the note, and the button that names the action. -->
+    <string name="entry_split_count">Split · %1$d</string>
+    <string name="entry_pad_comes_back">The number pad comes back when you tap Done.</string>
+    <string name="entry_add_transfer">Add transfer</string>
+    <string name="entry_save">Save</string>
+    <string name="entry_bill_day">Day %1$d</string>
+</resources>

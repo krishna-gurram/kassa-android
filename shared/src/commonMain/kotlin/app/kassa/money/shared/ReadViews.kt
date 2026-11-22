@@ -16,6 +16,7 @@ import app.kassa.money.domain.Period
 import app.kassa.money.domain.QueryWindows
 import app.kassa.money.domain.Repeat
 import app.kassa.money.domain.Repeats
+import app.kassa.money.domain.RefundRules
 import app.kassa.money.domain.SearchText
 import app.kassa.money.domain.Spending
 import app.kassa.money.domain.Transaction
@@ -510,12 +511,13 @@ internal class ReadViews(private val v: LedgerView) {
         for ((day, entries) in shown.groupBy { dayOf(it, zone) }) {
             val daySpent = entries.filter { it.kind == TxKind.EXPENSE }.sumOf { it.categoryAmount }
             // A zero would give away which days had spending, so while hidden every day shows the mask.
-            val spentText = if (daySpent > 0L || Money.isHidden) Money.format(daySpent) else ""
+            // Refunds can take a day below zero: that reads as a plus (RefundRules.spendingText), never a minus.
+            val spentText = if (daySpent != 0L || Money.isHidden) RefundRules.spendingText(daySpent) else ""
             days.add(DayData(day.toEpochDay().toInt(), spentText, entries.map { v.entryRow(it) }))
         }
         return ActivityData(
             year = shownMonth.year, month = shownMonth.month, isCurrentMonth = shownMonth == YearMonth.from(today),
-            spendingText = Money.format(spent), incomeText = Money.format(income), incomeTone = v.figurePositive(),
+            spendingText = RefundRules.spendingText(spent), incomeText = Money.format(income), incomeTone = v.figurePositive(),
             entryCount = shown.size, days = days,
         )
     }

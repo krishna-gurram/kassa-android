@@ -57,7 +57,7 @@ private fun ColumnScope.ShareKeypad(s: EntryState, person: Person?) {
         style = KassaType.hero.copy(fontSize = scaledSp(30f)), color = if (s.shareInput.isEmpty()) Kassa.colors.ink3 else Kassa.colors.ink,
         maxLines = 1, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
     )
-    NumberPad(Modifier.weight(1f)) { k -> s.shareInput = applyKey(s.shareInput, k) }
+    NumberPad(Modifier) { k -> s.shareInput = applyKey(s.shareInput, k) }
     PrimaryButton(stringResource(R.string.entry_done), s::commitShare)
 }
 

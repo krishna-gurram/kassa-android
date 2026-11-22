@@ -10,6 +10,9 @@ import app.kassa.money.domain.CurrencyStyle
 import app.kassa.money.domain.Currencies
 import app.kassa.money.domain.EntryField
 import app.kassa.money.domain.EntryRules
+import app.kassa.money.domain.RefundRules
+import app.kassa.money.domain.LoanEntry
+import app.kassa.money.domain.Transaction
 import app.kassa.money.domain.InputRules
 import app.kassa.money.domain.Money
 import app.kassa.money.domain.PersonField
@@ -115,6 +118,9 @@ class EntryInput(
 }
 
 /** What the entry page needs from the rules. See `EntryRules`. */
+/** What a refund stores after its purchase changed: its `myShare` ([hasShare] false for none) and its `loan_entries` lines. */
+data class RefundSplitData(val hasShare: Boolean, val myShare: Long, val lines: List<SplitOwedData>)
+
 object EntryBridge {
 
     /** The first problem of [input], or null when it can be saved. [currency] words amounts. */
@@ -207,6 +213,43 @@ object EntryBridge {
     fun isEditable(kind: String, toAccountType: String, belongsToLoanPayment: Boolean, hasPerson: Boolean, isSplit: Boolean): Boolean {
         val k = txKind(kind) ?: return false
         return EntryRules.isEditable(k, accountType(toAccountType), belongsToLoanPayment, hasPerson, isSplit)
+    }
+
+    /**
+     * A refund of [refundAmount] on a purchase as it is stored, split in the purchase's proportions (`RefundRules.split`): the purchase's
+     * [purchaseAmount], its `myShare` ([hasShare] false for none), its account and person (0 for none) and its `loan_entries` as
+     * [purchaseLines] ("personId:amount" joined by commas). What the store writes back on the refund: its `myShare` and its lines.
+     */
+    fun refundSplit(
+        purchaseAmount: Long, hasShare: Boolean, purchaseMyShare: Long, purchaseAccountId: Long, purchasePersonId: Long,
+        purchaseLines: String, refundAmount: Long,
+    ): RefundSplitData {
+        val purchase = try {
+            Transaction(
+                id = 1, kind = TxKind.EXPENSE, amount = purchaseAmount.coerceAtLeast(0L), accountId = idOrNull(purchaseAccountId),
+                personId = idOrNull(purchasePersonId), epochMillis = 0, myShare = if (hasShare) purchaseMyShare else null,
+            )
+        } catch (e: IllegalArgumentException) {
+            null
+        }
+        val lines = purchaseLines.split(",").mapNotNull { part ->
+            val bits = part.split(":")
+            val person = bits.getOrNull(0)?.trim()?.toLongOrNull()
+            val amount = bits.getOrNull(1)?.trim()?.toLongOrNull()
+            if (person == null || amount == null) null else LoanEntry(personId = person, amount = amount, epochMillis = 0, transactionId = 1)
+        }
+        val plan = RefundRules.split(purchase, lines, refundAmount)
+        return RefundSplitData(plan.storedShare != null, plan.storedShare ?: 0L, plan.lines.map { SplitOwedData(it.first, it.second) })
+    }
+
+    /**
+     * Why an edit may not change [beforeKind] to [afterKind] (names): an expense that [refundCount] refunds point at stays an expense
+     * (`RefundRules.kindChangeProblem`). Empty when the change is fine.
+     */
+    fun refundKindProblem(beforeKind: String, afterKind: String, refundCount: Int): String {
+        val before = txKind(beforeKind) ?: return ""
+        val after = txKind(afterKind) ?: return ""
+        return RefundRules.kindChangeProblem(before, after, refundCount) ?: ""
     }
 
     /** The moment to store for [epochDay] in the zone [zoneId]; [originalMillis] is the edited entry's (0 for a new one). See `EntryRules.savedMillis`. */

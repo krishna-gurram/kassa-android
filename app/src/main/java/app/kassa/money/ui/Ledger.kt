@@ -19,6 +19,8 @@ import app.kassa.money.domain.Money
 import app.kassa.money.domain.Patterns
 import app.kassa.money.domain.Period
 import app.kassa.money.domain.Recurring
+import app.kassa.money.domain.RefundRules
+import app.kassa.money.domain.RefundStatus
 import app.kassa.money.domain.Repeat
 import app.kassa.money.domain.Spending
 import app.kassa.money.domain.Transaction
@@ -55,6 +57,8 @@ data class Ledger(
     val monthStartDay: Int,
     val today: LocalDate,
     val zone: TimeZone,
+    /** Every refund ever recorded (kind REFUND), so a purchase of any age shows its net cost (see `RefundRules`). */
+    val refunds: List<Transaction> = emptyList(),
 ) {
     val categoryById: Map<Long, Category> = categories.associateBy { it.id }
     val accountById: Map<Long, Account> = accounts.accounts.associateBy { it.id }
@@ -71,6 +75,12 @@ data class Ledger(
 
     /** Any list of entries (a month, a day) as spending sees it; see [counted]. */
     fun counted(list: List<Transaction>): List<Transaction> = CountedSpending.apply(list, loans.payments, loans.terms, categories)
+
+    /** Linked refunds by the id of their purchase. */
+    val refundsByPurchase: Map<Long, List<Transaction>> by lazy { RefundRules.byPurchase(refunds) }
+
+    /** Where [purchase] stands with its refunds: paid (own share), refunded, net (see `RefundRules.status`). */
+    fun refundStatus(purchase: Transaction, exceptId: Long? = null): RefundStatus = RefundRules.status(purchase, refunds, exceptId)
 
     /** The budget month containing today. */
     val period: Period get() = Period.containing(today, monthStartDay)

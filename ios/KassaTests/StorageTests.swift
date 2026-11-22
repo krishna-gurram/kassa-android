@@ -118,12 +118,35 @@ final class StorageTests: XCTestCase {
 
     // MARK: Schema
 
-    func testTheUserVersionIsTen() throws {
+    func testTheUserVersionIsEleven() throws {
         let store = try openStore()
-        XCTAssertEqual(Schema.version, 10)
-        XCTAssertEqual(try store.schemaVersion(), 10)
+        XCTAssertEqual(Schema.version, 11)
+        XCTAssertEqual(try store.schemaVersion(), 11)
         let again = try openStore()
-        XCTAssertEqual(try again.schemaVersion(), 10)
+        XCTAssertEqual(try again.schemaVersion(), 11)
+    }
+
+    /// A database this app made at schema 10 gains the refund link on open (Room's MIGRATION_10_11), keeping its rows.
+    func testASchemaTenDatabaseUpgradesToEleven() throws {
+        let store = try openStore()
+        try store.replace(with: try goldenData())
+        let path = store.databaseURL.path
+        let key = try XCTUnwrap(keys.key)
+        let before = try store.rowCount(table: "transactions")
+        let db = try SQLiteDB(path: path, key: key)
+        try db.exec("DROP INDEX IF EXISTS `index_transactions_refundOfId`")
+        try db.exec("ALTER TABLE `transactions` DROP COLUMN `refundOfId`")
+        try db.setUserVersion(10)
+        db.close()
+
+        let again = try openStore()
+        XCTAssertEqual(try again.schemaVersion(), 11)
+        XCTAssertEqual(try again.rowCount(table: "transactions"), before)
+        let check = try SQLiteDB(path: path, key: key)
+        let statement = try check.prepare("SELECT COUNT(*) FROM transactions WHERE refundOfId IS NULL")
+        XCTAssertTrue(try statement.step())
+        XCTAssertEqual(statement.columnInt(0), Int64(before))
+        check.close()
     }
 
     // MARK: Encryption
@@ -146,7 +169,7 @@ final class StorageTests: XCTestCase {
         let key = try XCTUnwrap(keys.key)
 
         let right = try SQLiteDB(path: path, key: key)
-        XCTAssertEqual(try right.userVersion(), 10)
+        XCTAssertEqual(try right.userVersion(), 11)
         right.close()
 
         var wrong = key

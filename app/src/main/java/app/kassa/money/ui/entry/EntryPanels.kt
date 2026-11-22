@@ -57,6 +57,8 @@ import app.kassa.money.domain.Category
 import app.kassa.money.domain.CategoryKind
 import app.kassa.money.domain.InputRules
 import app.kassa.money.domain.Money
+import app.kassa.money.domain.RefundRules
+import app.kassa.money.domain.RefundStatus
 import app.kassa.money.domain.TxKind
 import app.kassa.money.domain.YearMonth
 import app.kassa.money.domain.minusDays
@@ -78,10 +80,9 @@ import java.util.Locale
  * They're ColumnScope extensions so a grid or pad can take the panel's remaining height.
  */
 
-/** The pad, with Payable and Total buttons when paying a card, then Next or Save. */
+/** The pad, with Payable and Total buttons when paying a card, then Next or the button that names the action. */
 @Composable
 internal fun ColumnScope.AmountPanel(s: EntryState, toCard: CardSnapshot?, saveLabel: String, onSave: () -> Unit) {
-    PanelTitle(stringResource(R.string.entry_amount), onDone = null)
     if (toCard != null && (toCard.payable > 0 || toCard.totalBalance > 0)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
             if (toCard.payable > 0) QuickButton(stringResource(R.string.entry_payable_amount, Money.format(toCard.payable)), on = s.cents == toCard.payable, modifier = Modifier.weight(1f)) {
@@ -92,7 +93,7 @@ internal fun ColumnScope.AmountPanel(s: EntryState, toCard: CardSnapshot?, saveL
             }
         }
     }
-    NumberPad(Modifier.weight(1f), s::pressKey)
+    NumberPad(Modifier, s::pressKey)
     val next = s.missing()
     if (next == null) PrimaryButton(saveLabel, onSave)
     else PrimaryButton(
@@ -161,34 +162,33 @@ internal fun ColumnScope.AccountPanel(
     }
 }
 
-/** Today, Yesterday, and a month calendar. */
+/** Today, Yesterday, and a month calendar, on the entry page's [EntryState]. */
 @Composable
 internal fun ColumnScope.DatePanel(s: EntryState, today: LocalDate) {
-    PanelTitle(stringResource(R.string.entry_date)) { s.field = null }
-    val pick: (LocalDate) -> Unit = { d -> s.date = d; s.error = null; s.field = if (s.cents <= 0) Field.AMOUNT else null }
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-        QuickButton(stringResource(R.string.entry_today), on = s.date == today, modifier = Modifier.weight(1f)) { pick(today) }
-        QuickButton(stringResource(R.string.entry_yesterday), on = s.date == today.minusDays(1), modifier = Modifier.weight(1f)) { pick(today.minusDays(1)) }
+    DatePickerPanel(s.date, today, s.calendarMonth, onMonth = { s.calendarMonth = it }, onDone = { s.field = null }) { d ->
+        s.date = d; s.error = null; s.field = if (s.cents <= 0) Field.AMOUNT else null
     }
-    MonthCalendar(s.calendarMonth, s.date, today, onMonth = { s.calendarMonth = it }, modifier = Modifier.weight(1f), onPick = pick)
 }
 
-/** Notes you've used before; picking one also picks the category it last went with, if none is picked yet. */
-@OptIn(ExperimentalLayoutApi::class)
+/** The date panel of the entry and refund pages: Today, Yesterday, and the month calendar ([MonthCalendar]). */
+@Composable
+internal fun ColumnScope.DatePickerPanel(date: LocalDate, today: LocalDate, month: YearMonth, onMonth: (YearMonth) -> Unit, onDone: () -> Unit, onPick: (LocalDate) -> Unit) {
+    PanelTitle(stringResource(R.string.entry_date), onDone = onDone)
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+        QuickButton(stringResource(R.string.entry_today), on = date == today, modifier = Modifier.weight(1f)) { onPick(today) }
+        QuickButton(stringResource(R.string.entry_yesterday), on = date == today.minusDays(1), modifier = Modifier.weight(1f)) { onPick(today.minusDays(1)) }
+    }
+    MonthCalendar(month, date, today, onMonth = onMonth, modifier = Modifier.weight(1f), onPick = onPick)
+}
+
+/**
+ * The note's panel beside the form on a wide screen. The notes used before are not here: they sit in one row just above the keyboard
+ * while the note is typed ([NoteSuggestionRow] through [EntryBody]), where the keyboard can't cover them.
+ */
 @Composable
 internal fun ColumnScope.NotePanel(s: EntryState, ledger: Ledger, frequentNotes: List<String>) {
     PanelTitle(stringResource(R.string.entry_note)) { s.field = null }
     val suggestions = noteSuggestions(frequentNotes, s.note, ledger, s.kind, s.categoryId)
     if (suggestions.isEmpty()) Text(stringResource(R.string.entry_type_merchant), style = KassaType.small, color = Kassa.colors.ink3, modifier = Modifier.padding(4.dp))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        suggestions.forEach { text ->
-            Box(
-                Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50)).background(Kassa.colors.ground).clickable {
-                    s.pickNote(text, ledger.recent.firstOrNull { it.note == text && it.kind == s.kind }?.categoryId)
-                }.padding(horizontal = 14.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text(text, style = KassaType.bodyStrong, color = Kassa.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        }
-    }
     Spacer(Modifier.weight(1f))
 }

@@ -77,7 +77,7 @@ import java.io.FileNotFoundException
  */
 /** Bills and investing rows, gathered before they go into the [Ledger]. */
 /** Entries and what's derived from them, gathered before they go into the [Ledger]. */
-private data class Quad(val people: PeopleState, val recent: List<Transaction>, val repeats: List<Repeat>, val cleared: Set<String>)
+private data class Quad(val people: PeopleState, val recent: Pair<List<Transaction>, List<Transaction>>, val repeats: List<Repeat>, val cleared: Set<String>)
 
 private data class Investing(
     val bills: List<Recurring>, val holdings: List<Holding>, val transfers: List<InvestmentTransfer>, val trades: List<Trade>, val loans: LoansState,
@@ -111,17 +111,19 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
 
     val ledger: StateFlow<Ledger?> = combine(
         combine(kassa.categories.categories, kassa.accounts.state, kassa.categories.budgets) { c, a, b -> Triple(c, a, b) },
-        combine(kassa.people.state, recent, repeats, settings.cleared) { p, r, rep, cl -> Quad(p, r, rep, cl) },
+        combine(kassa.people.state, combine(recent, kassa.entries.refunds) { r, f -> r to f }, repeats, settings.cleared) { p, r, rep, cl -> Quad(p, r, rep, cl) },
         combine(kassa.bills.bills, kassa.investments.holdings, kassa.investments.transfers, kassa.investments.trades, kassa.loans.state) { b, h, t, tr, ln ->
             Investing(b, h, t, tr, ln)
         },
         combine(settings.monthStartDay, clock) { m, d -> m to d },
-    ) { (categories, accounts, budgets), (people, entries, rep, cleared), inv, (monthStart, day) ->
+    ) { (categories, accounts, budgets), (people, entriesAndRefunds, rep, cleared), inv, (monthStart, day) ->
+        val (entries, refunds) = entriesAndRefunds
         // A loan's steady escrow or interest is already tracked by the loan, so it isn't suggested as a bill.
         val loanNotes = inv.loans.terms.keys.mapNotNull { id -> accounts.accounts.firstOrNull { it.id == id }?.name }.flatMap { LoanNotes.repeatKeys(it) }.toSet()
         Ledger(
             categories, accounts, budgets, people, entries, inv.bills, inv.holdings, inv.transfers,
             inv.trades.associateBy { it.transactionId }, rep.filterNot { it.key in loanNotes }, cleared, inv.loans, monthStart, day.today, day.zone,
+            refunds = refunds,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -202,6 +204,9 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun accountHistory(accountId: Long): Flow<List<Transaction>> = kassa.entries.forAccount(accountId)
 
+    /** The newest expenses, for a refund's purchase picker (`RefundPicking` filters and ranks them). */
+    suspend fun refundCandidates(): List<Transaction> = kassa.entries.newestExpenses()
+
     /**
      * How the entry page opens an existing entry, split included. [withPerson] adds someone to the split and opens
      * the split panel, for "Split a transaction" from a person.
@@ -233,6 +238,7 @@ class LedgerViewModel(app: Application) : AndroidViewModel(app) {
             TxKind.PERSON_IN, TxKind.PERSON_OUT -> s(R.string.shell_payment_recorded)
             TxKind.BUY, TxKind.SELL -> s(R.string.shell_saved)
             TxKind.ADJUST_IN, TxKind.ADJUST_OUT -> s(R.string.shell_balance_corrected)
+            TxKind.REFUND -> s(R.string.entry_refund_saved, Money.format(saved.amount))
         }
         return if (draft.id != null) s(R.string.shell_saved_then, text) else text
     }

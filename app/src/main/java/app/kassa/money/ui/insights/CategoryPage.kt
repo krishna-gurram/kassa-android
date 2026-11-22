@@ -145,7 +145,7 @@ fun CategoryPage(
             bySub.forEach { (name, v) ->
                 Row(Modifier.padding(vertical = 6.dp)) {
                     Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = KassaType.body, color = Kassa.colors.ink, modifier = Modifier.weight(1f))
-                    Text(Money.format(v), style = KassaType.bodyStrong, color = Kassa.colors.ink)
+                    Text(app.kassa.money.ui.common.spendingText(v), style = KassaType.bodyStrong, color = app.kassa.money.ui.common.spendingColor(v))
                 }
             }
         }
@@ -179,7 +179,8 @@ private fun SubcategoryGroups(entries: List<Transaction>, ledger: Ledger, c: Cat
             CategoryBadge(sub ?: c, size = 30)
             Text(sub?.name ?: stringResource(R.string.insights_no_subcategory), style = KassaType.bodyStrong, color = Kassa.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 10.dp))
             Text("${list.size}", style = KassaType.tiny, color = Kassa.colors.ink2, modifier = Modifier.padding(end = 10.dp))
-            Text(Money.format(list.sumOf { it.categoryAmount }), style = KassaType.bodyStrong, color = Kassa.colors.ink)
+            val subTotal = list.sumOf { it.categoryAmount }
+            Text(app.kassa.money.ui.common.spendingText(subTotal), style = KassaType.bodyStrong, color = app.kassa.money.ui.common.spendingColor(subTotal))
             Icon(Chevron(left = false), if (expanded) stringResource(R.string.insights_hide_entries) else stringResource(R.string.insights_show_entries), tint = Kassa.colors.ink3,
                 modifier = Modifier.padding(start = 4.dp).size(18.dp).rotate(if (expanded) 90f else 0f))
         }

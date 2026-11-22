@@ -43,13 +43,16 @@ data class EntryStart(
     val afterSave: (() -> Unit)? = null,
 )
 
-/** A new entry's starting kind, account or category, taken from the page Add was pressed on. */
-data class EntryPreset(val kind: TxKind = TxKind.EXPENSE, val accountId: Long? = null, val categoryId: Long? = null)
+/**
+ * A new entry's starting kind, account or category, taken from the page Add was pressed on. [amount] is what was typed on the refund
+ * page when its kind chips brought the person back here.
+ */
+data class EntryPreset(val kind: TxKind = TxKind.EXPENSE, val accountId: Long? = null, val categoryId: Long? = null, val amount: Long = 0L)
 
 /** The input the bottom panel shows. Null means none: the panel shows the number pad and the save button. */
-internal enum class Field { AMOUNT, CATEGORY, SUB, ACCOUNT, TO, DATE, NOTE, SPLIT }
+internal enum class Field { AMOUNT, CATEGORY, SUB, ACCOUNT, TO, DATE, NOTE, SPLIT, REFUNDS }
 
-/** The kinds the entry page edits. Others (payments to people, trades) open on their own pages. */
+/** The kinds the entry page edits. Refunds have their own page (RefundPage); payments to people and trades open on theirs. */
 private val PAGE_KINDS = setOf(TxKind.EXPENSE, TxKind.INCOME, TxKind.TRANSFER)
 
 /**
@@ -66,8 +69,11 @@ internal class EntryState(val start: EntryStart, zone: TimeZone, today: LocalDat
     private val originalMillis: Long? = editing?.epochMillis ?: prefill?.epochMillis
 
     // What's typed.
-    var kind by mutableStateOf(editing?.kind?.takeIf { it in PAGE_KINDS } ?: prefill?.kind?.takeIf { it in PAGE_KINDS } ?: start.preset?.kind ?: TxKind.EXPENSE)
-    var amount by mutableStateOf((editing?.amount ?: prefill?.amount)?.takeIf { it > 0 }?.let(::centsToInput) ?: "")
+    var kind by mutableStateOf(
+        editing?.kind?.takeIf { it in PAGE_KINDS } ?: prefill?.kind?.takeIf { it in PAGE_KINDS }
+            ?: start.preset?.kind?.takeIf { it in PAGE_KINDS } ?: TxKind.EXPENSE,
+    )
+    var amount by mutableStateOf((editing?.amount ?: prefill?.amount ?: start.preset?.amount)?.takeIf { it > 0 }?.let(::centsToInput) ?: "")
     var categoryId by mutableStateOf(editing?.categoryId ?: prefill?.categoryId ?: start.preset?.categoryId)
     /**
      * A new entry starts with no account: you pick it, or it's the one whose page you pressed Add on.
@@ -122,6 +128,7 @@ internal class EntryState(val start: EntryStart, zone: TimeZone, today: LocalDat
             else -> Split.equalShares(cents, splitPeople)
         }
     val myShare: Long get() = cents - shares.values.sum()
+    /** An expense someone else paid: no account of yours moves. */
     val someoneElsePaid: Boolean get() = kind == TxKind.EXPENSE && paidBy != null
 
     /**
@@ -136,7 +143,7 @@ internal class EntryState(val start: EntryStart, zone: TimeZone, today: LocalDat
 
     private fun restore(v: List<String>) {
         if (v.size < SAVED_SIZE) return
-        TxKind.entries.firstOrNull { it.name == v[0] }?.let { kind = it }
+        TxKind.entries.firstOrNull { it.name == v[0] && it in PAGE_KINDS }?.let { kind = it }
         amount = v[1]
         categoryId = v[2].toLongOrNull()
         accountId = v[3].toLongOrNull()
@@ -180,10 +187,11 @@ internal class EntryState(val start: EntryStart, zone: TimeZone, today: LocalDat
 
     fun pickCategory(id: Long) { categoryId = id; error = null }
 
-    /** A payment can't come from a card, so switching to a transfer drops a card that was picked. */
+    /** A payment can't come from a card, so switching to a transfer drops a card that was picked. A refund opens its own page instead. */
     fun switchKind(k: TxKind, accounts: Map<Long, Account>) {
-        if (k == kind) return
-        kind = k; categoryId = null; error = null
+        if (k == kind || k !in PAGE_KINDS) return
+        kind = k; error = null
+        categoryId = null
         if (k == TxKind.TRANSFER && accountId?.let { accounts[it]?.type?.hasStatement } == true) accountId = null
         if (k != TxKind.TRANSFER) toAccountId = null
         field = if (amount.isEmpty()) Field.AMOUNT else missing()

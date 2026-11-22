@@ -67,6 +67,8 @@
 "entry.settleUp" = "Settle up";
 "entry.yourShare" = "your share %@";
 "entry.paidBy" = "Paid by %@";
+"entry.refundTitle" = "Refund · %@";
+"entry.paidRefunded" = "%1$@ · paid %2$@, %3$@ refunded";
 "entry.someoneCapPaidYou" = "Someone paid you";
 "entry.youPaidSomeone" = "You paid someone";
 "entry.personPaidYou" = "%@ paid you";
