@@ -118,7 +118,10 @@ tap "Settings"; sleep 2; tap "Expense categories"; sleep 2; tap "Dining"; sleep 
 # A card's "Where it went" page and the pad's calculator, best effort like the loan flow below: a step that finds nothing says so.
 adb shell am force-stop $DPKG
 adb shell am start -W -n $ACT > /dev/null 2>&1; sleep 6
-tap "Accounts"; sleep 1; tap "Travel card"; sleep 2
+tap "Accounts"; sleep 1
+# The card group sits under Cash and bank: scroll until the card is on screen.
+for _ in 1 2 3; do [ -n "$(find_xy "Travel card" exact)" ] && break; scroll; sleep 1; done
+tap "Travel card"; sleep 2
 tap "Where it went"; shot card-spending-1-statement 3
 scroll; shot card-spending-2-more 1
 scroll; shot card-spending-3-end 1
