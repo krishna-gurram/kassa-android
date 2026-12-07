@@ -157,8 +157,8 @@ fun CardSpendingPage(
                 FilteredEntries(ledger, CardSpending.entries(card.id, counted, span, ledger.categories, zone, f), onEdit) { filterText = "" }
             }
 
-            SectionHeader(stringResource(R.string.cards_spending_biggest))
             val biggest = CardSpending.biggest(card.id, counted, span, zone)
+            if (biggest.isNotEmpty()) SectionHeader(stringResource(R.string.cards_spending_biggest))
             biggest.forEachIndexed { i, t -> TransactionRow(t, ledger, showDivider = i < biggest.lastIndex, onClick = onEdit, showDate = true) }
 
             val often = CardSpending.mostOften(card.id, counted, span, zone)
