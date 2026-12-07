@@ -1,6 +1,7 @@
 package app.kassa.money.ui.entry
 
 import app.kassa.money.domain.Account
+import app.kassa.money.domain.AmountPad
 import app.kassa.money.domain.Category
 import app.kassa.money.domain.CategoryKind
 import app.kassa.money.domain.InputRules
@@ -13,17 +14,8 @@ import java.math.BigDecimal
 
 /* Plain functions behind the entry and bill pages: the number pad, and the order things are offered in. */
 
-/** One number pad key applied to [current]: at most [InputRules.AMOUNT_DIGITS] whole digits and two decimals. */
-internal fun applyKey(current: String, key: String): String = when (key) {
-    "del" -> current.dropLast(1)
-    "." -> if (current.contains('.')) current else current.ifEmpty { "0" } + "."
-    else -> when {
-        current.contains('.') && current.substringAfter('.').length >= 2 -> current
-        !current.contains('.') && current.length >= InputRules.AMOUNT_DIGITS -> current
-        current == "0" -> key
-        else -> current + key
-    }
-}
+/** One number pad key applied to [current]: at most [InputRules.AMOUNT_DIGITS] whole digits and two decimals (see [AmountPad.press]). */
+internal fun applyKey(current: String, key: String): String = AmountPad.press(current, key)
 
 /**
  * What the pad has typed, shown the way the phone writes numbers: "12345.6" reads "12,345.6" (12,345.6 in the US, 12.345,6

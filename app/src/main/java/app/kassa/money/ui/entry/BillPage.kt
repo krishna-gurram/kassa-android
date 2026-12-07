@@ -101,6 +101,8 @@ fun BillPage(
     var name by remember { mutableStateOf(bill?.name ?: "") }
     var active by remember { mutableStateOf(bill?.active ?: true) }
     var error by remember { mutableStateOf<String?>(null) }
+    var calculating by rememberCalculatorOpen()
+    if (calculating) CalculatorSheet(amount, onUse = { amount = centsToInput(it); error = null; calculating = false }, onDismiss = { calculating = false })
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
     // A new bill starts on its name, unless it came filled in (from a suggestion), when it starts on what's missing.
@@ -216,7 +218,7 @@ fun BillPage(
                     when (field) {
                         BillField.AMOUNT, null -> {
                             QuickButton(stringResource(R.string.entry_estimate_each_month), on = amount.isEmpty(), modifier = Modifier.fillMaxWidth()) { amount = ""; error = null }
-                            NumberPad(Modifier) { k -> amount = applyKey(amount, k); error = null }
+                            NumberPad(Modifier, onCalculator = { calculating = true }) { k -> amount = applyKey(amount, k); error = null }
                             val next = missing()
                             if (next != null) PrimaryButton(
                                 when (next) { BillField.NAME -> stringResource(R.string.entry_next_name); BillField.CATEGORY -> stringResource(R.string.entry_next_category); else -> stringResource(R.string.entry_next_paid_with) },

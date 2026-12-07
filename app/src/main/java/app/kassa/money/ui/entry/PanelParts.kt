@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
@@ -36,6 +37,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.Spacer
 import app.kassa.money.R
 import app.kassa.money.ui.activity.Chevron
+import app.kassa.money.domain.AmountPad
 import app.kassa.money.domain.NumberText
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -144,39 +146,59 @@ internal fun QuickButton(label: String, on: Boolean, modifier: Modifier, onClick
 /** The height of one row of the number pad. Fixed, so the pad never shrinks when the form above it grows: the form scrolls instead (see [EntryBody]). */
 internal val KEY_HEIGHT: Dp = 58.dp
 
+/** The gap between the pad's keys. */
+private val KEY_GAP: Dp = 6.dp
+
 /**
- * Four rows of keys, each [KEY_HEIGHT] tall whatever the page holds. Sends "0"-"9", "." or "del" (the point key shows the phone's
- * decimal mark). The digits follow the font size up to 130%, since the keys don't grow.
+ * Four rows of keys, each [KEY_HEIGHT] tall whatever the page holds: 1 to 9 in three columns, then the point, 0 and 00. A slimmer
+ * fourth column holds two tall keys: delete (rows 1 and 2) and, with [onCalculator], the calculator (rows 3 and 4); without it delete
+ * takes the whole column. Sends "0"-"9", "00", "." or "del" (the point key shows the phone's decimal mark; [AmountPad.press] keeps
+ * the amount's limits, so 00 adds only the zeros that fit). The digits follow the font size up to 130%, since the keys don't grow.
  */
 @Composable
-internal fun NumberPad(modifier: Modifier, onKey: (String) -> Unit) {
-    val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "del")
+internal fun NumberPad(modifier: Modifier, onCalculator: (() -> Unit)? = null, onKey: (String) -> Unit) {
+    val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "00")
     val keySize = scaledSp(24f)
     val deleteText = stringResource(R.string.entry_delete_key)
     val decimalText = stringResource(R.string.entry_decimal_mark)
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        keys.chunked(3).forEach { row ->
-            Row(Modifier.height(KEY_HEIGHT), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                row.forEach { k ->
-                    Box(
-                        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(Kassa.colors.ground).clickable(role = Role.Button) { onKey(k) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            when (k) { "del" -> "⌫"; "." -> NumberText.decimalMark().toString(); else -> k },
-                            style = KassaType.body.copy(fontSize = keySize, fontWeight = FontWeight.Medium),
-                            color = Kassa.colors.ink, textAlign = TextAlign.Center,
-                            modifier = when (k) {
-                                "del" -> Modifier.clearAndSetSemantics { contentDescription = deleteText }
-                                "." -> Modifier.clearAndSetSemantics { contentDescription = decimalText }
-                                else -> Modifier
-                            },
-                        )
+    val calculatorText = stringResource(R.string.entry_calc_key)
+    val style = KassaType.body.copy(fontSize = keySize, fontWeight = FontWeight.Medium)
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(KEY_GAP)) {
+        Column(Modifier.weight(3f), verticalArrangement = Arrangement.spacedBy(KEY_GAP)) {
+            keys.chunked(3).forEach { row ->
+                Row(Modifier.height(KEY_HEIGHT), horizontalArrangement = Arrangement.spacedBy(KEY_GAP)) {
+                    row.forEach { k ->
+                        PadKey(Modifier.weight(1f).fillMaxHeight(), onClick = { onKey(k) }) {
+                            Text(
+                                if (k == ".") NumberText.decimalMark().toString() else k,
+                                style = style, color = Kassa.colors.ink, textAlign = TextAlign.Center,
+                                modifier = if (k == ".") Modifier.clearAndSetSemantics { contentDescription = decimalText } else Modifier,
+                            )
+                        }
                     }
                 }
             }
         }
+        // Two rows and the gap between them, so the tall keys line up with the rows beside them.
+        val tall = KEY_HEIGHT * 2 + KEY_GAP
+        Column(Modifier.weight(0.8f), verticalArrangement = Arrangement.spacedBy(KEY_GAP)) {
+            PadKey(Modifier.fillMaxWidth().height(if (onCalculator != null) tall else tall * 2 + KEY_GAP), onClick = { onKey("del") }) {
+                Text("⌫", style = style, color = Kassa.colors.ink, textAlign = TextAlign.Center, modifier = Modifier.clearAndSetSemantics { contentDescription = deleteText })
+            }
+            if (onCalculator != null) PadKey(Modifier.fillMaxWidth().height(tall), onClick = onCalculator) {
+                Icon(Icons.Outlined.Calculate, contentDescription = calculatorText, tint = Kassa.colors.ink, modifier = Modifier.size(26.dp))
+            }
+        }
     }
+}
+
+/** One key of the pad: a rounded tile on the ground colour. */
+@Composable
+private fun PadKey(modifier: Modifier, onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        modifier.clip(RoundedCornerShape(12.dp)).background(Kassa.colors.ground).clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content() }
 }
 
 /** A rounded choice used across the app. Long labels ellipsize at 200dp so a chip never fills a row. */

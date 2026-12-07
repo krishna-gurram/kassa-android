@@ -115,6 +115,24 @@ shot 07-dark 5
 adb shell settings put system font_scale 1.6; shot 07b-large-font 5; adb shell settings put system font_scale 1.0; sleep 3
 tap "Settings"; sleep 2; tap "Expense categories"; sleep 2; tap "Dining"; sleep 2; scroll; shot 08-category-colors
 
+# A card's "Where it went" page and the pad's calculator, best effort like the loan flow below: a step that finds nothing says so.
+adb shell am force-stop $DPKG
+adb shell am start -W -n $ACT > /dev/null 2>&1; sleep 6
+tap "Accounts"; sleep 1; tap "Travel card"; sleep 2
+tap "Where it went"; shot card-spending-1-statement 3
+scroll; shot card-spending-2-more 1
+scroll; shot card-spending-3-end 1
+adb shell input keyevent KEYCODE_BACK; sleep 2
+tap "Where it went"; sleep 2; tap "6 months"; shot card-spending-4-six-months 2
+adb shell input keyevent KEYCODE_BACK; sleep 2
+tap "Add an entry"; sleep 2; shot calc-1-pad 1
+tap "Calculator"; sleep 1
+for k in 1 2 0 Plus 1 5 Percent; do tap "$k"; done
+shot calc-2-sheet 1
+tap_prefix "Use "; shot calc-3-used 2
+adb shell input keyevent KEYCODE_BACK; sleep 1; tap "Discard"
+adb logcat -d | grep -A 30 "FATAL EXCEPTION" | grep -A 30 "$DPKG" > ci-output/card-spending-crash.txt || true
+
 # The loan flow, best effort: add a loan, record a payment, the loan page, change terms, correct the balance. Each step
 # only looks for text on screen and taps it, and a step that can't find its element says so and the walk goes on, so a
 # layout change costs a screenshot and never the build. Typing goes into a field by tapping its label first.

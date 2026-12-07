@@ -6,9 +6,13 @@ package app.kassa.money.domain
  */
 object AmountPad {
 
-    /** One pad key applied to [current]: "del" removes the last character, "." adds the point, a digit is added. At most [InputRules.AMOUNT_DIGITS] whole digits and two decimals. */
+    /**
+     * One pad key applied to [current]: "del" removes the last character, "." adds the point, a digit is added, "00" adds two zeros
+     * (only as many as fit). At most [InputRules.AMOUNT_DIGITS] whole digits and two decimals.
+     */
     fun press(current: String, key: String): String = when (key) {
         "del" -> current.dropLast(1)
+        "00" -> press(press(current, "0"), "0")
         "." -> if (current.contains('.')) current else current.ifEmpty { "0" } + "."
         else -> when {
             key.length != 1 || key[0] !in '0'..'9' -> current
