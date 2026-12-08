@@ -33,8 +33,13 @@ sealed interface Page {
     /** A refund: the purchase picker first, then the refund's form (see `RefundPage`). Full screen like the entry page. */
     data class Refund(val start: app.kassa.money.ui.entry.RefundStart) : Page { override val besideList: Boolean get() = false }
     data class CardDetail(val accountId: Long) : Page
-    /** Where a card's money went: a statement, this cycle, 6 months or chosen dates ([range]), by category (see `CardSpending`). */
+    /** Where a card's money went: a statement (this cycle is the newest), 6 months or chosen dates ([range]), by category (see `CardSpending`). */
     data class CardSpending(val accountId: Long, val range: app.kassa.money.domain.CardSpending.Range) : Page
+    /**
+     * The charges behind one line of "Where it went": from [fromDay] to [toDay] (epoch days, both included), one top-level category
+     * ([categoryId]; null with no [noteKey] is the entries with no category) or one note ([noteKey], a `Repeats.key`).
+     */
+    data class CardSpendingEntries(val accountId: Long, val fromDay: Long, val toDay: Long, val categoryId: Long?, val noteKey: String?) : Page
     data class AccountDetail(val accountId: Long) : Page
     /** Edit an account or card: name, last 4 digits, statement days, balance and details. */
     data class EditAccount(val accountId: Long) : Page

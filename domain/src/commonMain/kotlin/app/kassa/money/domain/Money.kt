@@ -164,6 +164,44 @@ object Money {
     }
 
     /**
+     * A short amount for a chart label, where the full figure would not fit: whole units under 1,000 ("$220"), then thousands, millions
+     * and billions with one decimal below ten of them and none from ten ("$1.7k", "$12k", "$1.2M", "$3B"), rounded half up, a trailing
+     * zero dropped ("$2k"). The decimal mark and digits are the phone's ([numberStyle]), the symbol in front and a real minus before it,
+     * as in [format]. Returns [MASK] while amounts are hidden. Only for chart labels: every other amount uses [format].
+     */
+    fun formatCompact(cents: Long, style: CurrencyStyle = this.style): String {
+        if (isHidden) return MASK
+        val negative = cents < 0
+        val abs = if (cents == Long.MIN_VALUE) Long.MAX_VALUE else if (negative) -cents else cents
+        // Rounded once, from the cents, so 1,749.99 is 1.7k and not 1,750 then 1.8k.
+        val units = halfUp(abs, 100)
+        val sign = if (negative && abs >= 50) "−" else ""
+        if (units < 1_000) return sign + style.symbol + NumberText.decimalOf(false, Decimals.digitsOf(units), 0, 0, numberStyle, false)
+        for ((i, step) in COMPACT_STEPS.withIndex()) {
+            val (size, suffix) = step
+            val last = i == COMPACT_STEPS.lastIndex
+            // One decimal below ten of the step ("1.7k"), whole from ten ("12k").
+            val tenths = halfUp(abs, size * 10)
+            val number = if (tenths < 100) {
+                NumberText.decimalOf(false, Decimals.digitsOf(tenths), 1, 1, numberStyle, true)
+            } else {
+                val whole = halfUp(abs, size * 100)
+                // 999,999 rounds to 1,000k: that is 1M, written by the next step.
+                if (whole >= 1_000 && !last) continue
+                NumberText.decimalOf(false, Decimals.digitsOf(whole), 0, 0, numberStyle, false)
+            }
+            return sign + style.symbol + number + suffix
+        }
+        return sign + style.symbol
+    }
+
+    /** The steps of [formatCompact]: thousands, millions, billions. */
+    private val COMPACT_STEPS = listOf(1_000L to "k", 1_000_000L to "M", 1_000_000_000L to "B")
+
+    /** [value] / [step] rounded half up, both positive. */
+    private fun halfUp(value: Long, step: Long): Long = value / step + if (value % step * 2 >= step) 1 else 0
+
+    /**
      * Like [format] but never masked. Only for an example that isn't anyone's money, such as the currency list showing
      * what 1,234.50 looks like in each currency. Every real amount goes through [format].
      */

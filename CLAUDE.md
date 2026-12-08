@@ -34,7 +34,8 @@ Offline personal finance app for Android. Kotlin, Jetpack Compose, Room on SQLCi
   with a message, which `LedgerViewModel.change` shows. Any text that shows a name or note sets `maxLines` and
   `TextOverflow.Ellipsis`.
 - **Hide balances: every amount goes through `Money.format`; never build amount text by hand.** `Money.toInput` is for
-  fields (typed amounts are never masked), `Money.sample` only for examples that aren't anyone's money. While hidden,
+  fields (typed amounts are never masked), `Money.sample` only for examples that aren't anyone's money, `Money.formatCompact`
+  ("$1.7k", masked too) only for chart labels that can't fit the full figure. While hidden,
   `Money.format` returns `Money.MASK` (no sign, no symbol): a Compose state in `Settings.hideAmounts` backs
   `Money.hideAmounts`, so every composable that formats money redraws at once. So don't split or measure formatted text,
   and give any color or sign that follows a figure (over budget, a loss, net worth below zero) through `figureColor`,
@@ -326,17 +327,33 @@ amount three times is suggested as a bill; ones that vary are added by the user.
 
 ## Card spending ("Where it went")
 A card page has one row under its hero, "Where it went", and its due line opens the same page on the last statement:
-`Page.CardSpending(accountId, range)` (`ui/cards/CardSpendingPage.kt`, beside the list at 720dp+, with the eye). Chips: Last
-statement, This cycle, 6 months, Custom (From and To are `DateRow`s); a bar of 6 months opens that statement. Every rule is
-`domain/CardSpending` (JVM `CardSpendingTest`): ranges from the card's own cycles (`CardCycle`, a statement runs up to the day before
-its statement date; this cycle runs to today and leaves future-dated entries out, as the card page does), `addsUp` ("How it adds up":
-left from last statement, charges, refunds, payments, other changes, total) read from the card's whole history
-(`accountHistory`) so it equals `CardCycle.snapshot`'s statement and total balance to the cent (the test proves it; interest and fees
-are charges, nothing guesses which), and charged, `byCategory`, `bars`, `perStatement`, `biggest`, `mostOften` (notes grouped by
-`Repeats.key`) and the filtered list read the same history through `Ledger.counted`, at what the card was charged (an expense's whole
-amount, split or not, less refunds onto the card). Tapping a category or a note lists its entries on the same page (no second
-category page). While hidden: masked figures, grey heroes, no bars and no shares (`CategoryLines(bars = false)`; `CatLine.note`
-carries the share and count).
+`Page.CardSpending(accountId, range)` (`ui/cards/CardSpendingPage.kt`, beside the list at 720dp+, with the eye; the top bar has the card's
+name under the title). One `SegmentedPill` (`ui/common/SegmentedPill.kt`, 48dp segments, a single-choice group) switches Statement,
+6 months and Custom. **Statement:** a stepper (`PeriodSwitcher` with "Previous statement"/"Next statement") from the statement holding the
+card's first entry (`CardSpending.oldestBack`) to this cycle, which is just the newest step ("16 Nov – today", "This cycle"); it opens on
+the last statement. The hero (orange only while the last statement is payable, else grey) shows "Statement balance" or "So far this cycle",
+a thin bar of the lines sized by their amounts (`CardSpending.parts`: left from last statement ink3, charges ink, refunds and payments green,
+other ink2), the lines as a key with swatches (refunds and payments green with no minus), the total, and a foot with "Due <date>" and
+"vs last statement ↑/↓ <amount>" (`vsLastStatement`, none without a statement before). **6 months:** a grey hero "Charged · <dates>" with
+"Per statement" and "Highest <month> · <amount>" (`highest`), then one bar per statement (labels above, a stub when empty, the statement
+last stepped to in ink, the rest track colour; labels are `Money.formatCompact` in `FitText`, which shrinks a label to its cell and never
+ellipsizes, so six fit on a 320dp screen); a bar opens Statement on it. **Custom:** From and To `DateRow`s, then a grey hero. Every mode
+then has "Where the charges went" (the top three categories as `CategoryTiles`, the tiles Overview uses, weighted by `OverviewTiles`) with
+"All N ›" (scrolls to the list), "By category" (`CategoryLines` with chevrons, "N charges · share"), and Biggest / Most often as two tabs
+of one pill. Every rule is `domain/CardSpending` (JVM `CardSpendingTest`): ranges from the card's own cycles (`CardCycle`, a statement runs
+up to the day before its statement date; this cycle runs to today and leaves future-dated entries out, as the card page does), `addsUp`
+read from the card's whole history (`accountHistory`) so it equals `CardCycle.snapshot`'s statement and total balance to the cent
+(interest and fees are charges, nothing guesses which), and charged, `byCategory`, `bars`, `perStatement`, `biggest`, `mostOften` (notes
+grouped by `Repeats.key`) and the filtered lists read the same history through `Ledger.counted`, at what the card was charged (an
+expense's whole amount, split or not, less refunds onto the card).
+**A category, tile or Most often row opens its own page**, `Page.CardSpendingEntries(accountId, fromDay, toDay, categoryId?, noteKey?)`
+(`CardSpendingEntriesPage`, beside the list at 720dp+; a null category with no note is "No category"): the category or note as title,
+"<card> · <dates>" under it, a grey "Spent" hero with Entries, Share of charges and, for a statement or this cycle, "Last statement"
+(the same line on the statement before: `previousStatement`, `lastStatementAmount`, `picked`), then the entries by day (Activity's
+`DayHeader`, `TransactionRow`, each opening its entry; `byDay`). Back returns to "Where it went" as it was: every page in the stack keeps
+its saved state (`LocalPageStates`, a `SaveableStateHolder` in `AppRoot`, dropped when the page leaves the stack), and the page waits for
+the card's entries before laying out so a restored scroll position holds. While hidden: masked figures, grey heroes, no proportional bar
+or swatches, no chart bars, no category bars, no shares or percent and no ↑/↓ change.
 
 ## Wording
 Cards follow Money Manager: **Balance payable** is the unpaid last statement, **Outstanding** is charges since the

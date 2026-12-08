@@ -295,40 +295,7 @@ private fun FlowSection(ledger: Ledger, income: Boolean, setIncome: (Boolean) ->
         }
         if (top.isEmpty()) Text(stringResource(if (income) R.string.today_no_income else R.string.today_no_spending), style = KassaType.body, color = app.kassa.money.ui.common.heroInk(), modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
     }
-    if (top.isNotEmpty()) TopTiles(top, onOpenCategory, onOpen)
-}
-
-/**
- * The top three categories as tinted tiles just under the hero, each as wide as its share of the three (with a floor
- * so a small one still shows its name and amount): a stripe of the category's color, its icon, name and amount. Two
- * categories may share a color; the tiles keep them apart. Spending and income use the same tiles.
- */
-@Composable
-private fun TopTiles(top: List<Pair<app.kassa.money.domain.Category?, Long>>, onOpenCategory: (Long) -> Unit, onOpen: () -> Unit) {
-    val weights = app.kassa.money.domain.OverviewTiles.weights(top.map { it.second }, Money.isHidden)
-    val none = Kassa.colors.ink3
-    Row(
-        Modifier.fillMaxWidth().padding(top = 8.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        top.forEachIndexed { i, (c, amt) ->
-            val color = c?.let { Color(it.color) } ?: none
-            val name = c?.name ?: stringResource(R.string.today_uncategorized)
-            Row(
-                Modifier.weight(weights[i] / 1000f).fillMaxHeight().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
-                    .background(color.copy(alpha = 0.18f)).clickable { if (c != null) onOpenCategory(c.id) else onOpen() },
-            ) {
-                Box(Modifier.width(3.dp).fillMaxHeight().background(color))
-                Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        app.kassa.money.ui.common.CategoryIconView(c?.icon, color, 30, fallback = name.take(1))
-                        Text(name, style = KassaType.tiny, color = Kassa.colors.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp))
-                    }
-                    Text(Money.format(amt, wholeDollars = true), style = KassaType.bodyStrong, color = Kassa.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-    }
+    if (top.isNotEmpty()) app.kassa.money.ui.common.CategoryTiles(top, stringResource(R.string.today_uncategorized)) { c -> if (c != null) onOpenCategory(c.id) else onOpen() }
 }
 
 @Composable

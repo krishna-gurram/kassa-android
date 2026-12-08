@@ -236,4 +236,87 @@ class CardSpendingTest {
         val filters = listOf(null, CardSpending.Filter.Category(4), CardSpending.Filter.Category(null), CardSpending.Filter.Note("corner market"))
         for (f in filters) assertEquals(f, CardSpending.decodeFilter(CardSpending.encodeFilter(f)))
     }
+
+    @Test
+    fun theStepperReachesTheStatementWithTheFirstEntry() {
+        // First entry 20 Aug: statement 3 (16 Aug to 15 Sep) holds it.
+        assertEquals(3, CardSpending.oldestBack(16, today, CardSpending.oldest(all, zone)))
+        assertEquals(1, CardSpending.oldestBack(16, today, null))
+        assertEquals(1, CardSpending.oldestBack(16, today, LocalDate(2026, 11, 18)))
+        assertEquals(CardSpending.MAX_BACK, CardSpending.oldestBack(16, today, LocalDate(1990, 1, 1)))
+    }
+
+    @Test
+    fun vsLastStatementIsTheChangeInBalance() {
+        fun total(back: Int) = CardSpending.addsUp(card, all, CardSpending.span(CardSpending.Range.Statement(back), 16, today), zone).total
+        assertEquals(total(1) - total(2), CardSpending.vsLastStatement(card, all, 1, today, zone))
+        assertEquals(total(0) - total(1), CardSpending.vsLastStatement(card, all, 0, today, zone))
+        assertEquals(total(2) - total(3), CardSpending.vsLastStatement(card, all, 2, today, zone))
+        // The statement before the first one ended before the card's first entry: nothing to compare with.
+        assertNull(CardSpending.vsLastStatement(card, all, 3, today, zone))
+        assertNull(CardSpending.vsLastStatement(card, emptyList(), 1, today, zone))
+    }
+
+    @Test
+    fun theHeroBarHasEveryLineThatIsNotZero() {
+        val a = CardSpending.addsUp(card, all, CardSpending.span(CardSpending.LAST_STATEMENT, 16, today), zone)
+        val parts = CardSpending.parts(a)
+        assertEquals(
+            listOf(CardSpending.Part.START, CardSpending.Part.CHARGES, CardSpending.Part.REFUNDS, CardSpending.Part.PAYMENTS, CardSpending.Part.OTHER),
+            parts.map { it.first },
+        )
+        assertEquals(listOf(a.start, 28_500L, 1_200L, 19_150L, 2_100L), parts.map { it.second })
+        // A credit counts by its size; zero lines are left out.
+        val credit = CardSpending.AddsUp(-500, 0, 0, 0, 0, 0, 0, 0, -500)
+        assertEquals(listOf(CardSpending.Part.START to 500L), CardSpending.parts(credit))
+    }
+
+    @Test
+    fun theHighestStatementIsTheNewerOnOnATie() {
+        val bars = CardSpending.bars(card, counted, today, zone)
+        assertEquals(1, CardSpending.highest(bars)?.back)
+        val span = bars[0].span
+        val tie = listOf(CardSpending.StatementBar(3, span, 900), CardSpending.StatementBar(2, span, 900), CardSpending.StatementBar(1, span, 100))
+        assertEquals(2, CardSpending.highest(tie)?.back)
+        assertNull(CardSpending.highest(listOf(CardSpending.StatementBar(1, span, 0), CardSpending.StatementBar(2, span, -50))))
+    }
+
+    @Test
+    fun onlyAStatementHasAStatementBefore() {
+        val last = CardSpending.span(CardSpending.LAST_STATEMENT, 16, today)
+        val two = CardSpending.span(CardSpending.Range.Statement(2), 16, today)
+        assertEquals(two, CardSpending.previousStatement(16, last, today))
+        assertEquals(last, CardSpending.previousStatement(16, CardSpending.span(CardSpending.THIS_CYCLE, 16, today), today))
+        assertNull(CardSpending.previousStatement(16, CardSpending.span(CardSpending.Range.SixMonths, 16, today), today))
+        assertNull(CardSpending.previousStatement(16, CardSpending.spanOf(LocalDate(2026, 11, 2).toEpochDay(), LocalDate(2026, 11, 14).toEpochDay()), today))
+        // The entries page gets its span back from epoch days.
+        assertEquals(last, CardSpending.spanOf(last.lastDay.toEpochDay(), last.from.toEpochDay()))
+    }
+
+    @Test
+    fun aPickedCategoryOrNoteHasItsOwnFigures() {
+        val span = CardSpending.span(CardSpending.LAST_STATEMENT, 16, today)
+        val groceries = CardSpending.Filter.Category(100)
+        val p = CardSpending.picked(cardId, counted, span, categories, zone, groceries)
+        // 35.00 less the 12.00 refund, two rows, 23.00 of 273.00.
+        assertEquals(CardSpending.Picked(2_300, 2, 84), p)
+        assertEquals(CardSpending.byCategory(cardId, counted, span, categories, zone).first { it.categoryId == 100L }.amount, p.amount)
+        // The statement before: 60.00 + 120.00 of groceries.
+        assertEquals(18_000, CardSpending.lastStatementAmount(card, counted, span, categories, zone, groceries, today))
+        assertNull(CardSpending.lastStatementAmount(card, counted, CardSpending.span(CardSpending.Range.SixMonths, 16, today), categories, zone, groceries, today))
+        val coffee = CardSpending.Filter.Note("coffee shop")
+        assertEquals(CardSpending.Picked(1_100, 2, 40), CardSpending.picked(cardId, counted, span, categories, zone, coffee))
+        assertEquals(Repeats.name(history[10].note), CardSpending.noteName(cardId, counted, span, zone, "coffee shop"))
+        assertEquals("gone", CardSpending.noteName(cardId, counted, span, zone, "gone"))
+    }
+
+    @Test
+    fun entriesGroupByDayNewestFirst() {
+        val span = CardSpending.span(CardSpending.LAST_STATEMENT, 16, today)
+        val rows = CardSpending.entries(cardId, counted, span, categories, zone, CardSpending.Filter.Category(100))
+        val days = CardSpending.byDay(cardId, rows, zone)
+        assertEquals(listOf(LocalDate(2026, 11, 12), LocalDate(2026, 11, 2)), days.map { it.day })
+        assertEquals(listOf(-1_200L, 3_500L), days.map { it.amount })
+        assertEquals(rows, days.flatMap { it.entries })
+    }
 }

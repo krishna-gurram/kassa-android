@@ -299,8 +299,9 @@ private inline fun androidx.compose.ui.text.AnnotatedString.Builder.withStyleBol
     pop(i)
 }
 
+/** A day's (or month's) label and its figure over its entries, with a hairline; also used by a card's entries page. */
 @Composable
-private fun DayHeader(left: String, right: String, onClick: (() -> Unit)? = null) {
+internal fun DayHeader(left: String, right: String, onClick: (() -> Unit)? = null) {
     Column(Modifier.widthIn(max = 720.dp).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)) {
         Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(left.uppercase(java.util.Locale.getDefault()), style = KassaType.label, color = Kassa.colors.ink2, maxLines = 1)
@@ -363,7 +364,7 @@ private fun SearchField(value: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-private fun dayLabel(day: LocalDate, today: LocalDate): String = when (day) {
+internal fun dayLabel(day: LocalDate, today: LocalDate): String = when (day) {
     today -> stringResource(R.string.activity_today)
     today.minusDays(1) -> stringResource(R.string.activity_yesterday)
     else -> weekdayDate(day)

@@ -25,6 +25,7 @@ import app.kassa.money.ui.accounts.PersonPage
 import app.kassa.money.ui.activity.ActivityScreen
 import app.kassa.money.ui.cards.CardPage
 import app.kassa.money.ui.cards.CardSpendingPage
+import app.kassa.money.ui.cards.CardSpendingEntriesPage
 import app.kassa.money.ui.coach.CheckInPage
 import app.kassa.money.ui.coach.CoachFeature
 import app.kassa.money.ui.coach.CoachPage
@@ -95,9 +96,22 @@ fun TabContent(app: AppController, l: Ledger, padding: PaddingValues, selected: 
     }
 }
 
+/** Holds each open page's saved state while pages above it are open (AppRoot provides it and drops a page's state once it is closed). */
+val LocalPageStates = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.saveable.SaveableStateHolder?> { null }
+
+/** The key a page's saved state is kept under: the page itself, as text (pages are data classes). */
+fun pageStateKey(page: Page): String = page.toString()
+
 /** One page. [onBack] is null for the default page beside a list, which has nothing to go back to. */
 @Composable
 fun PageContent(app: AppController, page: Page, l: Ledger, padding: PaddingValues, onBack: (() -> Unit)?) {
+    val states = LocalPageStates.current
+    if (states == null) PageBody(app, page, l, padding, onBack)
+    else states.SaveableStateProvider(pageStateKey(page)) { PageBody(app, page, l, padding, onBack) }
+}
+
+@Composable
+private fun PageBody(app: AppController, page: Page, l: Ledger, padding: PaddingValues, onBack: (() -> Unit)?) {
     val vm = app.vm
     val back = onBack ?: {}
     // A Coach page is never drawn while Coach is hidden, even if a route to it was left behind: step back off it.
@@ -137,8 +151,21 @@ fun PageContent(app: AppController, page: Page, l: Ledger, padding: PaddingValue
             val a = l.accountById[page.accountId]
             if (a == null || !a.type.hasStatement || a.statementDay == null) Gone(padding, onBack)
             else key(a.id) {
-                val history by remember(a.id) { app.vm.accountHistory(a.id) }.collectAsState(initial = emptyList())
-                CardSpendingPage(l, a, history, page.range, padding, onBack, onEdit = app.editFromPage)
+                // Null until read, so the page keeps its scroll position instead of laying out empty first.
+                val history by remember(a.id) { app.vm.accountHistory(a.id) }.collectAsState(initial = null)
+                CardSpendingPage(
+                    l, a, history, page.range, padding, onBack,
+                    onEdit = app.editFromPage,
+                    onOpenEntries = { from, to, categoryId, noteKey -> app.push(Page.CardSpendingEntries(a.id, from, to, categoryId, noteKey)) },
+                )
+            }
+        }
+        is Page.CardSpendingEntries -> {
+            val a = l.accountById[page.accountId]
+            if (a == null || !a.type.hasStatement || a.statementDay == null) Gone(padding, onBack)
+            else key(a.id) {
+                val history by remember(a.id) { app.vm.accountHistory(a.id) }.collectAsState(initial = null)
+                CardSpendingEntriesPage(l, a, history, page.fromDay, page.toDay, page.categoryId, page.noteKey, padding, onBack, onEdit = app.editFromPage)
             }
         }
         is Page.EditAccount -> {
