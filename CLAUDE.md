@@ -34,7 +34,8 @@ Offline personal finance app for Android. Kotlin, Jetpack Compose, Room on SQLCi
   with a message, which `LedgerViewModel.change` shows. Any text that shows a name or note sets `maxLines` and
   `TextOverflow.Ellipsis`.
 - **Hide balances: every amount goes through `Money.format`; never build amount text by hand.** `Money.toInput` is for
-  fields (typed amounts are never masked), `Money.sample` only for examples that aren't anyone's money. While hidden,
+  fields (typed amounts are never masked), `Money.sample` only for examples that aren't anyone's money, `Money.formatCompact`
+  ("$1.7k", masked too) only for chart labels that can't fit the full figure. While hidden,
   `Money.format` returns `Money.MASK` (no sign, no symbol): a Compose state in `Settings.hideAmounts` backs
   `Money.hideAmounts`, so every composable that formats money redraws at once. So don't split or measure formatted text,
   and give any color or sign that follows a figure (over budget, a loss, net worth below zero) through `figureColor`,
@@ -335,7 +336,8 @@ a thin bar of the lines sized by their amounts (`CardSpending.parts`: left from 
 other ink2), the lines as a key with swatches (refunds and payments green with no minus), the total, and a foot with "Due <date>" and
 "vs last statement ↑/↓ <amount>" (`vsLastStatement`, none without a statement before). **6 months:** a grey hero "Charged · <dates>" with
 "Per statement" and "Highest <month> · <amount>" (`highest`), then one bar per statement (labels above, a stub when empty, the statement
-last stepped to in ink, the rest track colour); a bar opens Statement on it. **Custom:** From and To `DateRow`s, then a grey hero. Every mode
+last stepped to in ink, the rest track colour; labels are `Money.formatCompact` in `FitText`, which shrinks a label to its cell and never
+ellipsizes, so six fit on a 320dp screen); a bar opens Statement on it. **Custom:** From and To `DateRow`s, then a grey hero. Every mode
 then has "Where the charges went" (the top three categories as `CategoryTiles`, the tiles Overview uses, weighted by `OverviewTiles`) with
 "All N ›" (scrolls to the list), "By category" (`CategoryLines` with chevrons, "N charges · share"), and Biggest / Most often as two tabs
 of one pill. Every rule is `domain/CardSpending` (JVM `CardSpendingTest`): ranges from the card's own cycles (`CardCycle`, a statement runs

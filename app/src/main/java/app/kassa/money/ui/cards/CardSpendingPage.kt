@@ -65,6 +65,7 @@ import app.kassa.money.ui.common.CatLine
 import app.kassa.money.ui.common.CategoryLines
 import app.kassa.money.ui.common.CategoryTiles
 import app.kassa.money.ui.common.DateRow
+import app.kassa.money.ui.common.FitText
 import app.kassa.money.ui.common.Gap
 import app.kassa.money.ui.common.HeroFoot
 import app.kassa.money.ui.common.HeroLabel
@@ -85,6 +86,7 @@ import app.kassa.money.ui.common.spendingText
 import app.kassa.money.ui.theme.Kassa
 import app.kassa.money.ui.theme.KassaType
 import app.kassa.money.ui.theme.scaledDp
+import app.kassa.money.ui.theme.scaledSp
 import app.kassa.money.ui.today.BigMoney
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
@@ -364,15 +366,18 @@ private fun CustomDates(fromDay: Long, toDay: Long, today: LocalDate, onChange: 
 }
 
 /**
- * One bar per statement, oldest first, each a 48dp-wide target that opens that statement. The [selected] statement's bar is ink, the
- * rest track colour; a statement with nothing charged draws a small stub. The chart's height follows the font size ([scaledDp]); each
- * bar reads as words ("Statement 16 Oct – 15 Nov, $273.00"). While hidden the bars are left out and only the masked figures and months stay.
+ * One bar per statement, oldest first, each a cell that opens that statement (six fit side by side at 48dp on a 320dp screen). The
+ * [selected] statement's bar is ink, the rest track colour; a statement with nothing charged draws a small stub. Labels are short
+ * ([Money.formatCompact]: "$1.7k") and shrink to fit their cell ([FitText]) rather than ellipsize or overlap; they and the chart grow with
+ * the font size up to 130% ([scaledSp], [scaledDp]). Each bar reads as words with the full figure ("Statement 16 Oct – 15 Nov, $273.00").
+ * While hidden the bars are left out and only the masked figures and months stay.
  */
 @Composable
 private fun StatementBars(bars: List<CardSpending.StatementBar>, selected: Int, hidden: Boolean, onOpen: (Int) -> Unit) {
     val max = (bars.maxOfOrNull { it.charged } ?: 0L).coerceAtLeast(1L)
     val chart = scaledDp(110.dp)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    val label = KassaType.tiny.copy(fontSize = scaledSp(12f))
+    Row(Modifier.fillMaxWidth()) {
         bars.forEach { b ->
             val words = stringResource(R.string.cards_spending_bar, shortDate(b.span.from), shortDate(b.span.lastDay), Money.format(b.charged))
             val on = b.back == selected
@@ -381,23 +386,22 @@ private fun StatementBars(bars: List<CardSpending.StatementBar>, selected: Int, 
                 Modifier.weight(1f).widthIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
                     .clickable(role = Role.Button) { onOpen(b.back) }
                     .clearAndSetSemantics { contentDescription = words; role = Role.Button; this.selected = on }
-                    .padding(vertical = 6.dp),
+                    .padding(horizontal = 1.dp, vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Box(Modifier.fillMaxWidth().height(chart).padding(horizontal = 6.dp), contentAlignment = Alignment.BottomCenter) {
-                    if (!hidden) {
-                        val share = if (b.charged > 0) (b.charged.toFloat() / max).coerceIn(0.03f, 1f) else 0f
-                        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                            // The figure sits just above its bar.
-                            Text(Money.format(b.charged, wholeDollars = true), style = KassaType.tiny, color = if (on) Kassa.colors.ink else Kassa.colors.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = 4.dp))
-                            if (share > 0f) Box(Modifier.fillMaxWidth().height(chart * share * 0.8f).clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)).background(color))
-                            else Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)).background(color))
+                Box(Modifier.fillMaxWidth().height(chart), contentAlignment = Alignment.BottomCenter) {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        // The figure sits just above its bar.
+                        FitText(Money.formatCompact(b.charged), label, if (on && !hidden) Kassa.colors.ink else Kassa.colors.ink2, Modifier.fillMaxWidth().padding(bottom = 4.dp))
+                        if (!hidden) {
+                            val share = if (b.charged > 0) (b.charged.toFloat() / max).coerceIn(0.03f, 1f) else 0f
+                            val bar = Modifier.padding(horizontal = 5.dp).fillMaxWidth()
+                            if (share > 0f) Box(bar.height(chart * share * 0.75f).clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)).background(color))
+                            else Box(bar.height(3.dp).clip(RoundedCornerShape(50)).background(color))
                         }
-                    } else {
-                        Text(Money.format(b.charged, wholeDollars = true), style = KassaType.tiny, color = Kassa.colors.ink2, maxLines = 1, textAlign = TextAlign.Center)
                     }
                 }
-                Text(monthShort(b.span.lastDay), style = KassaType.tiny, color = Kassa.colors.ink, maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
+                FitText(monthShort(b.span.lastDay), label, Kassa.colors.ink, Modifier.fillMaxWidth().padding(top = 4.dp))
             }
         }
     }
