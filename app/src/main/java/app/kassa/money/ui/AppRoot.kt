@@ -134,7 +134,17 @@ fun AppRoot(
     val addSubcategory: (Category, String, (Long) -> Unit) -> Unit = remember(vm) {
         { parent, name, then -> vm.saveCategory(parent.subcategory(name), null, then = then); Unit }
     }
-    CompositionLocalProvider(LocalAddSubcategory provides addSubcategory) {
+    // Each open page keeps its saved state (scroll position, the range picked on a card's "Where it went") while a page above it
+    // is open, so going back returns to the same place. A page's state is dropped once it leaves the stack.
+    val pageStates = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    val keptPages = remember { mutableSetOf<String>() }
+    LaunchedEffect(nav.stack.toList()) {
+        val live = nav.stack.map(::pageStateKey).toSet()
+        (keptPages - live).forEach(pageStates::removeState)
+        keptPages.clear()
+        keptPages.addAll(live)
+    }
+    CompositionLocalProvider(LocalAddSubcategory provides addSubcategory, LocalPageStates provides pageStates) {
         BoxWithConstraints(Modifier.fillMaxSize().background(Kassa.colors.ground)) {
             val wide = maxWidth >= 600.dp
             app.split = maxWidth >= 720.dp

@@ -126,7 +126,15 @@ tap "Where it went"; shot card-spending-1-statement 3
 scroll; shot card-spending-2-more 1
 scroll; shot card-spending-3-end 1
 adb shell input keyevent KEYCODE_BACK; sleep 2
+# A category (its tile, else its row) opens its own page; back returns to the same place.
+tap "Where it went"; sleep 2
+for _ in 1 2 3; do [ -n "$(find_xy "Groceries" exact)" ] && break; scroll; sleep 1; done
+tap "Groceries"; shot card-spending-5-category 2
+scroll; shot card-spending-5b-category-more 1
+adb shell input keyevent KEYCODE_BACK; shot card-spending-6-back 2
+adb shell input keyevent KEYCODE_BACK; sleep 2
 tap "Where it went"; sleep 2; tap "6 months"; shot card-spending-4-six-months 2
+scroll; shot card-spending-4b-six-months-more 1
 adb shell input keyevent KEYCODE_BACK; sleep 2
 tap "Add an entry"; sleep 2; shot calc-1-pad 1
 tap "Calculator"; sleep 1

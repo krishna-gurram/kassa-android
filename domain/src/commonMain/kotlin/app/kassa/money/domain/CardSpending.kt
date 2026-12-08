@@ -289,6 +289,105 @@ object CardSpending {
         }.sortedWith(compareByDescending<Transaction> { it.epochMillis }.thenByDescending { it.id })
     }
 
+    // ---------- The statement stepper, the hero's foot and the entries page ----------
+
+    /** How far back the stepper goes at most, so a card with years of history still has an end. */
+    const val MAX_BACK = 120
+
+    /**
+     * The oldest statement the stepper reaches ([Range.Statement.back]): the one that holds the card's first entry ([oldest]), at least
+     * 1 (the last statement) and at most [MAX_BACK]. 0, this cycle, is always the newest step.
+     */
+    fun oldestBack(statementDay: Int, today: LocalDate, oldest: LocalDate?): Int {
+        if (oldest == null) return 1
+        var back = 1
+        var from = CardCycle.previousClose(statementDay, CardCycle.lastClose(statementDay, today))
+        while (back < MAX_BACK && from.isAfter(oldest)) {
+            back++
+            from = CardCycle.previousClose(statementDay, from)
+        }
+        return back
+    }
+
+    /**
+     * How statement [back] (0 is this cycle) compares with the statement before it: its balance ([AddsUp.total]) minus that one's.
+     * Positive means more is owed. Null when there is no statement before it: it ended on or before the card's first entry ([oldest]),
+     * or the card has none.
+     */
+    fun vsLastStatement(card: Account, entries: List<Transaction>, back: Int, today: LocalDate, zone: TimeZone): Long? {
+        val oldest = oldest(entries, zone) ?: return null
+        val statementDay = card.statementDay ?: 1
+        val before = span(Range.Statement(back + 1), statementDay, today)
+        if (!before.until.isAfter(oldest)) return null
+        return addsUp(card, entries, span(Range.Statement(back), statementDay, today), zone).total - addsUp(card, entries, before, zone).total
+    }
+
+    /** One part of the hero's proportional bar: what it is and its size (always zero or more). */
+    enum class Part { START, CHARGES, REFUNDS, PAYMENTS, OTHER }
+
+    /**
+     * The hero's bar for [a]: each line as its size ([kotlin.math.abs] of the amount), in the order of the lines, leaving out the ones that
+     * are zero. Empty when every line is zero.
+     */
+    fun parts(a: AddsUp): List<Pair<Part, Long>> = listOf(
+        Part.START to a.start, Part.CHARGES to a.charges, Part.REFUNDS to a.refunds, Part.PAYMENTS to a.payments, Part.OTHER to a.other,
+    ).map { (p, v) -> p to (if (v < 0) -v else v) }.filter { it.second > 0 }
+
+    /** The statement of [bars] that was charged the most (ties: the newer one). Null when none was charged anything. */
+    fun highest(bars: List<StatementBar>): StatementBar? =
+        bars.filter { it.charged > 0 }.maxWithOrNull(compareBy<StatementBar> { it.charged }.thenByDescending { it.back })
+
+    /** The span from [fromDay] to [toDay] (epoch days, both included), as the entries page gets them. */
+    fun spanOf(fromDay: Long, toDay: Long): Span =
+        Span(localDateOfEpochDay(minOf(fromDay, toDay)), localDateOfEpochDay(maxOf(fromDay, toDay)).plusDays(1))
+
+    /**
+     * The statement before [span] when [span] is a statement: a closed one (from a statement date up to the day before the next) or this
+     * cycle (from the last statement date up to [today]). Null for anything else (six months, chosen dates).
+     */
+    fun previousStatement(statementDay: Int, span: Span, today: LocalDate): Span? {
+        if (CardCycle.lastClose(statementDay, span.from) != span.from) return null
+        val closed = span.until == CardCycle.nextClose(statementDay, span.from)
+        val current = span.from == CardCycle.lastClose(statementDay, today) && span.lastDay == today
+        if (!closed && !current) return null
+        return statementSpan(statementDay, span.from)
+    }
+
+    /**
+     * What one category or note came to in a span: [amount] charged less refunds, [count] the entries listed (refunds included) and
+     * [permille] its share of what was charged on the card in that span (as [byCategory] works it out; 0 when below zero or nothing was).
+     */
+    data class Picked(val amount: Long, val count: Int, val permille: Int)
+
+    fun picked(cardId: Long, counted: List<Transaction>, span: Span, categories: List<Category>, zone: TimeZone, filter: Filter): Picked {
+        val list = entries(cardId, counted, span, categories, zone, filter)
+        val amount = list.sumOf { chargedBy(it, cardId) }
+        val total = byCategory(cardId, counted, span, categories, zone).filter { it.amount > 0 }.sumOf { it.amount }
+        val permille = if (total > 0 && amount > 0) Wide.mulDivHalfUp(amount, 1000, total).toInt() else 0
+        return Picked(amount, list.size, permille)
+    }
+
+    /** What [filter] came to on the statement before [span], when [span] is a statement ([previousStatement]); null otherwise. */
+    fun lastStatementAmount(
+        card: Account, counted: List<Transaction>, span: Span, categories: List<Category>, zone: TimeZone, filter: Filter, today: LocalDate,
+    ): Long? {
+        val before = previousStatement(card.statementDay ?: 1, span, today) ?: return null
+        return entries(card.id, counted, before, categories, zone, filter).sumOf { chargedBy(it, card.id) }
+    }
+
+    /** The name a note's charges go by: as the newest of them was written ([Repeats.name]); the key itself with none in [span]. */
+    fun noteName(cardId: Long, counted: List<Transaction>, span: Span, zone: TimeZone, key: String): String =
+        counted.filter { isCharge(it, cardId) && span.holds(dateOfMillis(it.epochMillis, zone)) && Repeats.key(it.note) == key }
+            .maxWithOrNull(compareBy<Transaction> { it.epochMillis }.thenBy { it.id })?.let { Repeats.name(it.note) } ?: key
+
+    /** [list] (newest first, as [entries] gives it) by day, newest day first, each with what it came to on the card. */
+    data class Day(val day: LocalDate, val amount: Long, val entries: List<Transaction>)
+
+    fun byDay(cardId: Long, list: List<Transaction>, zone: TimeZone): List<Day> =
+        list.groupBy { dateOfMillis(it.epochMillis, zone) }.entries
+            .sortedByDescending { it.key.toEpochDay() }
+            .map { (d, l) -> Day(d, l.sumOf { chargedBy(it, cardId) }, l) }
+
     /** The day of the card's first entry, null with none. */
     fun oldest(entries: List<Transaction>, zone: TimeZone): LocalDate? =
         entries.minOfOrNull { it.epochMillis }?.let { dateOfMillis(it, zone) }

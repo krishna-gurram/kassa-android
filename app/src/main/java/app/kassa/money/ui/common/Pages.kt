@@ -44,14 +44,22 @@ import app.kassa.money.ui.theme.KassaType
  * so a new page gets the switch by default.
  */
 @Composable
-fun PageTop(title: String, onBack: (() -> Unit)?, amounts: Boolean = true, trailing: @Composable RowScope.() -> Unit = {}) {
+fun PageTop(title: String, onBack: (() -> Unit)?, amounts: Boolean = true, subtitle: String? = null, trailing: @Composable RowScope.() -> Unit = {}) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) {
             IconButton(onClick = onBack, modifier = Modifier.padding(end = 4.dp)) { Icon(Chevron(left = true), stringResource(R.string.common_back), tint = Kassa.colors.ink) }
         } else {
             Spacer(Modifier.width(4.dp))
         }
-        Text(title, style = KassaType.section, color = Kassa.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (subtitle == null) {
+            Text(title, style = KassaType.section, color = Kassa.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        } else {
+            // A small line under the name says whose page it is ("Travel card · 16 Oct – 15 Nov").
+            androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+                Text(title, style = KassaType.section, color = Kassa.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, style = KassaType.small, color = Kassa.colors.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
         trailing()
         if (amounts) HideBalancesButton()
     }
@@ -161,9 +169,13 @@ fun ValueRow(label: String, value: String, color: androidx.compose.ui.graphics.C
  * [onLabel] the label is tappable and shows a small down arrow (it opens a picker).
  */
 @Composable
-fun PeriodSwitcher(label: String, sub: String?, canBack: Boolean, canForward: Boolean, onBack: () -> Unit, onForward: () -> Unit, onLabel: (() -> Unit)? = null) {
+fun PeriodSwitcher(
+    label: String, sub: String?, canBack: Boolean, canForward: Boolean, onBack: () -> Unit, onForward: () -> Unit, onLabel: (() -> Unit)? = null,
+    /** What the arrows say to TalkBack; "Previous" and "Next" unless the page names what they step through ("Previous statement"). */
+    backLabel: String? = null, forwardLabel: String? = null,
+) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        SwitchArrow(left = true, enabled = canBack, onClick = onBack)
+        SwitchArrow(left = true, enabled = canBack, onClick = onBack, label = backLabel)
         Column(
             Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
                 .then(if (onLabel != null) Modifier.clickable(onClickLabel = stringResource(R.string.common_choose_month), role = androidx.compose.ui.semantics.Role.Button, onClick = onLabel) else Modifier),
@@ -175,15 +187,15 @@ fun PeriodSwitcher(label: String, sub: String?, canBack: Boolean, canForward: Bo
             }
             if (sub != null) Text(sub, style = KassaType.tiny, color = Kassa.colors.ink2, maxLines = 1)
         }
-        SwitchArrow(left = false, enabled = canForward, onClick = onForward)
+        SwitchArrow(left = false, enabled = canForward, onClick = onForward, label = forwardLabel)
     }
 }
 
 /** A plain chevron in a 48dp touch target; dimmed when there's nowhere to go. */
 @Composable
-private fun SwitchArrow(left: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun SwitchArrow(left: Boolean, enabled: Boolean, onClick: () -> Unit, label: String? = null) {
     IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(48.dp)) {
-        Icon(Chevron(left = left), if (left) stringResource(R.string.common_previous) else stringResource(R.string.common_next), tint = if (enabled) Kassa.colors.ink else Kassa.colors.ink3.copy(alpha = 0.4f))
+        Icon(Chevron(left = left), label ?: if (left) stringResource(R.string.common_previous) else stringResource(R.string.common_next), tint = if (enabled) Kassa.colors.ink else Kassa.colors.ink3.copy(alpha = 0.4f))
     }
 }
 

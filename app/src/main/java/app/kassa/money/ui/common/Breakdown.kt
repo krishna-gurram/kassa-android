@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -108,9 +109,9 @@ fun incomeLines(ledger: Ledger, from: LocalDate, to: LocalDate, txs: List<Transa
 fun CategoryLines(lines: List<CatLine>, onOpen: (Category) -> Unit) = CategoryLines(lines, bars = true, onOpen = onOpen)
 
 @Composable
-fun CategoryLines(lines: List<CatLine>, bars: Boolean, onOpen: (Category) -> Unit) {
+fun CategoryLines(lines: List<CatLine>, bars: Boolean, chevrons: Boolean = false, onOpen: (Category) -> Unit) {
     val max = (lines.maxOfOrNull { it.spent } ?: 0L).coerceAtLeast(1L)
-    lines.forEach { l -> CategoryBar(l.category, l.spent, l.ref ?: max, l.refKind, l.refAmount, over = l.ref != null && l.spent > l.ref, note = l.note, bar = bars) { onOpen(l.category) } }
+    lines.forEach { l -> CategoryBar(l.category, l.spent, l.ref ?: max, l.refKind, l.refAmount, over = l.ref != null && l.spent > l.ref, note = l.note, bar = bars, chevron = chevrons) { onOpen(l.category) } }
 }
 
 /** Lines with spending first, then a "No spending yet" group, for the full lists. */
@@ -126,7 +127,7 @@ fun CategoryLinesAll(lines: List<CatLine>, emptyTitle: String, onOpen: (Category
 
 /** One category: name and amount, then a bar of how much of [ref] is used. Past it, the bar and amount turn orange. */
 @Composable
-fun CategoryBar(c: Category, spent: Long, ref: Long, refKind: RefKind?, refAmount: Long, over: Boolean, note: String? = null, bar: Boolean = true, onClick: () -> Unit) {
+fun CategoryBar(c: Category, spent: Long, ref: Long, refKind: RefKind?, refAmount: Long, over: Boolean, note: String? = null, bar: Boolean = true, chevron: Boolean = false, onClick: () -> Unit) {
     val color = if (over) figureColor(Kassa.colors.attention) else Color(c.color)
     Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick).padding(vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -134,6 +135,8 @@ fun CategoryBar(c: Category, spent: Long, ref: Long, refKind: RefKind?, refAmoun
             Text(c.name, style = KassaType.bodyStrong, color = Kassa.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 8.dp))
             Text(spendingText(spent, wholeDollars = true), style = KassaType.bodyStrong, color = spendingColor(spent, figureColor(if (over) Kassa.colors.attention else Kassa.colors.ink)))
             if (refKind != null) Text(" " + stringResource(if (refKind == RefKind.BUDGET) R.string.common_of_amount else R.string.common_last_week_amount, Money.format(refAmount, wholeDollars = true)), style = KassaType.tiny, color = Kassa.colors.ink2)
+            // A line that opens its own page says so.
+            if (chevron) androidx.compose.material3.Icon(app.kassa.money.ui.activity.Chevron(left = false), null, tint = Kassa.colors.ink3, modifier = Modifier.padding(start = 4.dp).size(18.dp))
         }
         if (note != null) Text(note, style = KassaType.tiny, color = Kassa.colors.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 34.dp, top = 2.dp))
         if (bar) Box(Modifier.padding(start = 34.dp, top = 6.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(Kassa.colors.track)) {
