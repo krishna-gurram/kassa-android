@@ -263,4 +263,50 @@
     <string name="start_skip_for_now">Skip for now</string>
     <string name="start_opening_kassa">Opening Kassa</string>
     <string name="start_app_name">Kassa</string>
+    <!-- A card's "Where it went" page (CardSpendingPage). -->
+    <string name="cards_spending_title">Where it went</string>
+    <string name="cards_spending_row_detail">By category, 6 months, custom</string>
+    <string name="cards_spending_open_statement">Open the last statement</string>
+    <string name="cards_spending_last_statement">Last statement</string>
+    <string name="cards_spending_this_cycle">This cycle</string>
+    <string name="cards_spending_six_months">6 months</string>
+    <string name="cards_spending_custom">Custom</string>
+    <string name="cards_spending_from">From</string>
+    <string name="cards_spending_to">To</string>
+    <string name="cards_spending_statement">Statement</string>
+    <string name="cards_spending_statement_dates">Statement %1$s – %2$s</string>
+    <string name="cards_spending_due">Due %1$s</string>
+    <string name="cards_spending_charged">Charged</string>
+    <string name="cards_spending_since">Since %1$s</string>
+    <string name="cards_spending_dates">%1$s – %2$s</string>
+    <string name="cards_spending_about">About %1$s a statement</string>
+    <string name="cards_spending_refunds_back">Refunds %1$s</string>
+    <string name="cards_spending_adds_up">How it adds up</string>
+    <string name="cards_spending_left_from_last">Left from last statement</string>
+    <string name="cards_spending_charges_count">Charges · %1$d</string>
+    <string name="cards_spending_refunds_count">Refunds · %1$d</string>
+    <string name="cards_spending_payments_count">Payments · %1$d</string>
+    <string name="cards_spending_other_changes">Other changes</string>
+    <string name="cards_spending_statement_balance">Statement balance</string>
+    <string name="cards_spending_total_balance">Total balance</string>
+    <string name="cards_spending_statements">Statements</string>
+    <string name="cards_spending_bar">Statement %1$s – %2$s, %3$s</string>
+    <string name="cards_spending_by_category">By category</string>
+    <string name="cards_spending_no_category">No category</string>
+    <plurals name="cards_spending_share_count">
+        <item quantity="one">%1$d%% · %2$d charge</item>
+        <item quantity="other">%1$d%% · %2$d charges</item>
+    </plurals>
+    <plurals name="cards_spending_count">
+        <item quantity="one">%1$d charge</item>
+        <item quantity="other">%1$d charges</item>
+    </plurals>
+    <string name="cards_spending_biggest">Biggest charges</string>
+    <string name="cards_spending_most_often">Most often</string>
+    <plurals name="cards_spending_times">
+        <item quantity="one">%1$d time</item>
+        <item quantity="other">%1$d times</item>
+    </plurals>
+    <string name="cards_spending_show_all">Show all</string>
+    <string name="cards_spending_nothing">Nothing charged on this card in these dates.</string>
 </resources>

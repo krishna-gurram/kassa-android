@@ -303,12 +303,20 @@ private fun Check(ok: Boolean, text: String) {
 }
 
 @Composable
-fun PrimaryButton(label: String, onClick: () -> Unit) {
+fun PrimaryButton(label: String, onClick: () -> Unit) = PrimaryButton(label, enabled = true, onClick = onClick)
+
+/** [PrimaryButton] that can be turned off ([enabled] false): it greys out and does nothing. */
+@Composable
+fun PrimaryButton(label: String, enabled: Boolean, onClick: () -> Unit) {
     Button(
         onClick = onClick,
+        enabled = enabled,
         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
         shape = RoundedCornerShape(15.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = Kassa.colors.ink, contentColor = Kassa.colors.onInk),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Kassa.colors.ink, contentColor = Kassa.colors.onInk,
+            disabledContainerColor = Kassa.colors.chip, disabledContentColor = Kassa.colors.ink3,
+        ),
     ) { Text(label, style = KassaType.bodyStrong) }
 }
 

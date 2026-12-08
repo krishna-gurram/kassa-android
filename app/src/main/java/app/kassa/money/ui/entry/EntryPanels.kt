@@ -82,7 +82,7 @@ import java.util.Locale
 
 /** The pad, with Payable and Total buttons when paying a card, then Next or the button that names the action. */
 @Composable
-internal fun ColumnScope.AmountPanel(s: EntryState, toCard: CardSnapshot?, saveLabel: String, onSave: () -> Unit) {
+internal fun ColumnScope.AmountPanel(s: EntryState, toCard: CardSnapshot?, saveLabel: String, onSave: () -> Unit, onCalculator: () -> Unit) {
     if (toCard != null && (toCard.payable > 0 || toCard.totalBalance > 0)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
             if (toCard.payable > 0) QuickButton(stringResource(R.string.entry_payable_amount, Money.format(toCard.payable)), on = s.cents == toCard.payable, modifier = Modifier.weight(1f)) {
@@ -93,7 +93,7 @@ internal fun ColumnScope.AmountPanel(s: EntryState, toCard: CardSnapshot?, saveL
             }
         }
     }
-    NumberPad(Modifier, s::pressKey)
+    NumberPad(Modifier, onCalculator = onCalculator, onKey = s::pressKey)
     val next = s.missing()
     if (next == null) PrimaryButton(saveLabel, onSave)
     else PrimaryButton(

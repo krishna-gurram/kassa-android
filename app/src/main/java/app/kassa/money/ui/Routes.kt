@@ -24,6 +24,7 @@ import app.kassa.money.ui.accounts.EditAccountPage
 import app.kassa.money.ui.accounts.PersonPage
 import app.kassa.money.ui.activity.ActivityScreen
 import app.kassa.money.ui.cards.CardPage
+import app.kassa.money.ui.cards.CardSpendingPage
 import app.kassa.money.ui.coach.CheckInPage
 import app.kassa.money.ui.coach.CoachFeature
 import app.kassa.money.ui.coach.CoachPage
@@ -132,6 +133,14 @@ fun PageContent(app: AppController, page: Page, l: Ledger, padding: PaddingValue
             onBack = back,
         )
         is Page.CardDetail, is Page.AccountDetail -> AccountOrCard(app, if (page is Page.CardDetail) page.accountId else (page as Page.AccountDetail).accountId, l, padding, onBack)
+        is Page.CardSpending -> {
+            val a = l.accountById[page.accountId]
+            if (a == null || !a.type.hasStatement || a.statementDay == null) Gone(padding, onBack)
+            else key(a.id) {
+                val history by remember(a.id) { app.vm.accountHistory(a.id) }.collectAsState(initial = emptyList())
+                CardSpendingPage(l, a, history, page.range, padding, onBack, onEdit = app.editFromPage)
+            }
+        }
         is Page.EditAccount -> {
             val a = l.accountById[page.accountId]
             if (a == null) Gone(padding, onBack)
@@ -234,6 +243,7 @@ private fun AccountOrCard(app: AppController, accountId: Long, l: Ledger, paddin
     if (card != null) CardPage(
         card, l, padding, onBack, onEdit = app.editFromPage, onPay = { app.paying = a.id },
         onEditCard = { app.push(Page.EditAccount(a.id)) }, history = history, closing = closing,
+        onSpending = { range -> app.push(Page.CardSpending(a.id, range)) },
     )
     else AccountPage(
         l, a, history, padding, onBack,

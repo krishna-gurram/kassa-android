@@ -59,6 +59,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.kassa.money.R
+import app.kassa.money.domain.AmountPad
 import app.kassa.money.data.repo.EntryDraft
 import app.kassa.money.domain.AccountKindFilter
 import app.kassa.money.domain.CategoryKind
@@ -335,13 +336,15 @@ private fun RefundFormBody(s: RefundState, ledger: Ledger, notes: List<String>, 
         RefundField.ACCOUNT -> stringResource(R.string.entry_refund_next_credited)
         else -> null
     }
+    var calculating by rememberCalculatorOpen()
+    if (calculating) CalculatorSheet(s.amount, onUse = { s.amount = AmountPad.typedOf(it); s.error = null; calculating = false }, onDismiss = { calculating = false })
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 600.dp
         val panel: @Composable (Modifier) -> Unit = { m ->
             Panel(m) {
                 when (s.field) {
                     null -> {
-                        NumberPad(Modifier, s::pressKey)
+                        NumberPad(Modifier, onCalculator = { calculating = true }, onKey = s::pressKey)
                         if (nextLabel != null) PrimaryButton(nextLabel) { s.error = null; s.field = next }
                         else PrimaryButton(stringResource(R.string.entry_refund_save), save)
                     }

@@ -290,6 +290,17 @@ writing a new control, find the existing one; if it doesn't fit, change it rathe
   pages use `NumberPad`, whose rows are a fixed `KEY_HEIGHT`: the entry, refund and bill pages lay out through `ui/entry/EntryBody.kt`
   (`EntryBody`), so the pad keeps its full height and the form above it scrolls, and while the note is typed its suggestions are one sideways
   row of 48dp pills just above the keyboard (`NoteSuggestionRow`; the page's `imePadding` places it).
+- The pad (`NumberPad`, `ui/entry/PanelParts.kt`): 1 to 9 in three columns, then the decimal mark, 0 and 00, and a slimmer fourth
+  column with two tall keys, delete (rows 1-2) and the calculator (rows 3-4, "Calculator"); a pad without `onCalculator` (a split
+  share) gives delete the whole column. Keys go through `AmountPad.press` (00 adds only the zeros that fit). The calculator key opens
+  `CalculatorSheet` (`ui/entry/CalculatorSheet.kt`, a full-height sheet; open state is `rememberCalculatorOpen`, the expression
+  `rememberSaveable`) on the entry, refund and bill pages: ✕, the expression, the result, keys C ⌫ % ÷ / 7 8 9 × / 4 5 6 − / 1 2 3 + /
+  . 0 =, and "Use <amount>", which writes the result into the page's amount; ✕ changes nothing. Every rule is `domain/Calculator`
+  (plain Kotlin, JVM `CalculatorTest`): the expression is text with a point (the phone's mark is read and written), exact fractions
+  over `BigInt`, × ÷ before + −, a % after + or − is a percent of what came before (100 + 10% = 110) and /100 elsewhere, a trailing
+  operator is ignored, another operator replaces the last, the result rounds half up to cents. Use is off below zero, at zero,
+  dividing by zero or above `InputRules.AMOUNT_MAX`, with a line saying why. Typed amounts are never masked, so the sheet ignores
+  Hide balances.
 - Categories: one picker everywhere (`ui/common/CategoryPicker.kt`). `CategoryPickerPanel` (search, icon grid) and
   `SubcategoryPickerPanel` ("No subcategory", subcategories, "+ New") hold no state about what is being edited: the caller
   passes what is picked and gets the id back. Add entry and the bill page put them on their own state (`EntryState`
@@ -312,6 +323,20 @@ the phone's first day of the week (`Ledger.weekStart`).
 (`Repeats.key` drops trailing months, years, numbers, #ids), one store's different charges split by amount, and
 weekly to yearly cadences are recognised. Bills match entries the same way. Only a monthly expense with the same
 amount three times is suggested as a bill; ones that vary are added by the user.
+
+## Card spending ("Where it went")
+A card page has one row under its hero, "Where it went", and its due line opens the same page on the last statement:
+`Page.CardSpending(accountId, range)` (`ui/cards/CardSpendingPage.kt`, beside the list at 720dp+, with the eye). Chips: Last
+statement, This cycle, 6 months, Custom (From and To are `DateRow`s); a bar of 6 months opens that statement. Every rule is
+`domain/CardSpending` (JVM `CardSpendingTest`): ranges from the card's own cycles (`CardCycle`, a statement runs up to the day before
+its statement date; this cycle runs to today and leaves future-dated entries out, as the card page does), `addsUp` ("How it adds up":
+left from last statement, charges, refunds, payments, other changes, total) read from the card's whole history
+(`accountHistory`) so it equals `CardCycle.snapshot`'s statement and total balance to the cent (the test proves it; interest and fees
+are charges, nothing guesses which), and charged, `byCategory`, `bars`, `perStatement`, `biggest`, `mostOften` (notes grouped by
+`Repeats.key`) and the filtered list read the same history through `Ledger.counted`, at what the card was charged (an expense's whole
+amount, split or not, less refunds onto the card). Tapping a category or a note lists its entries on the same page (no second
+category page). While hidden: masked figures, grey heroes, no bars and no shares (`CategoryLines(bars = false)`; `CatLine.note`
+carries the share and count).
 
 ## Wording
 Cards follow Money Manager: **Balance payable** is the unpaid last statement, **Outstanding** is charges since the

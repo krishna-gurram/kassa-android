@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.kassa.money.R
+import app.kassa.money.domain.AmountPad
 import app.kassa.money.data.repo.EntryDraft
 import app.kassa.money.domain.CardSnapshot
 import app.kassa.money.domain.Category
@@ -87,6 +88,7 @@ fun EntryPage(
     var notes by remember { mutableStateOf<List<String>>(emptyList()) }
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
+    var calculating by rememberCalculatorOpen()
     val leave: () -> Unit = { if (s.dirty) confirmDiscard = true else onBack() }
     BackHandler(enabled = s.dirty) { confirmDiscard = true }
     // Typing the note: back (once the keyboard is down) brings the pad back before it leaves the page.
@@ -128,6 +130,7 @@ fun EntryPage(
         else -> stringResource(R.string.entry_new_entry)
     }
 
+    if (calculating) CalculatorSheet(s.amount, onUse = { s.amount = AmountPad.typedOf(it); s.error = null; calculating = false }, onDismiss = { calculating = false })
     Column(Modifier.fillMaxSize().padding(contentPadding).imePadding()) {
         // No balances here (typed amounts are never masked), and the one ink button is the one under the pad.
         PageTop(title, onBack = leave, amounts = false) {
@@ -141,7 +144,7 @@ fun EntryPage(
                 Panel(m) {
                     when (s.field) {
                         // The pad is the resting state: with nothing else open, it stays up with the save button under it.
-                        Field.AMOUNT, null -> AmountPanel(s, toCard, saveLabel, save)
+                        Field.AMOUNT, null -> AmountPanel(s, toCard, saveLabel, save, onCalculator = { calculating = true })
                         Field.CATEGORY -> CategoryPanel(s, ledger, wide)
                         Field.SUB -> {
                             val top = s.categoryId?.let { ledger.categoryById[it] }?.let { c -> c.parentId?.let { ledger.categoryById[it] } ?: c }

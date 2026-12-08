@@ -66,4 +66,21 @@
     <string name="entry_add_transfer">Add transfer</string>
     <string name="entry_save">Save</string>
     <string name="entry_bill_day">Day %1$d</string>
+    <!-- The number pad's calculator (CalculatorSheet). -->
+    <string name="entry_calc_key">Calculator</string>
+    <string name="entry_calc_title">Calculator</string>
+    <string name="entry_calc_close">Close</string>
+    <string name="entry_calc_use">Use %1$s</string>
+    <string name="entry_calc_use_nothing">Use</string>
+    <string name="entry_calc_divide_by_zero">Can\'t divide by zero.</string>
+    <string name="entry_calc_negative">The result is below zero. An amount has no minus.</string>
+    <string name="entry_calc_zero">The result is zero.</string>
+    <string name="entry_calc_too_large">That\'s more than %1$s.</string>
+    <string name="entry_calc_plus">Plus</string>
+    <string name="entry_calc_minus">Minus</string>
+    <string name="entry_calc_times">Times</string>
+    <string name="entry_calc_divide">Divided by</string>
+    <string name="entry_calc_percent">Percent</string>
+    <string name="entry_calc_clear">Clear</string>
+    <string name="entry_calc_equals">Equals</string>
 </resources>

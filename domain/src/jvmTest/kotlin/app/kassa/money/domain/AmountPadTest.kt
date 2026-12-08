@@ -26,6 +26,16 @@ class AmountPadTest {
     }
 
     @Test
+    fun doubleZeroAddsOnlyWhatFits() {
+        assertEquals("1200", typeAll("1", "2", "00"))
+        assertEquals("0", typeAll("00"))
+        assertEquals("0.00", typeAll(".", "00"))
+        assertEquals("1.50", typeAll("1", ".", "5", "00"))
+        assertEquals("12.34", AmountPad.press("12.34", "00"))
+        assertEquals("12345670", typeAll("1", "2", "3", "4", "5", "6", "7", "00"))
+    }
+
+    @Test
     fun aKeyThatIsNotOnThePadChangesNothing() {
         assertEquals("12", AmountPad.press("12", "x"))
         assertEquals("12", AmountPad.press("12", "55"))

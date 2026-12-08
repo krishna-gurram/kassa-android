@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -155,6 +156,8 @@ fun CardPage(
     history: List<Transaction> = emptyList(),
     /** Close this card; null where closing isn't offered. */
     closing: app.kassa.money.ui.accounts.AccountClosing? = null,
+    /** Opens "Where it went" on a range (`CardSpendingPage`). */
+    onSpending: (app.kassa.money.domain.CardSpending.Range) -> Unit = {},
 ) {
     val s = c.snapshot
     val a = c.account
@@ -175,20 +178,30 @@ fun CardPage(
                     Text(stringResource(R.string.cards_balance_payable), style = KassaType.tiny, color = Kassa.colors.ink2)
                     app.kassa.money.ui.today.BigMoney(Math.abs(s.balancePayable), sizeSp = 36f, color = payableTint(s.balancePayable))
                     // While hidden the line says only when it is due: "Paid in full", "extra" or "days late" would give the size away.
-                    Text(
-                        when {
-                            Money.isHidden -> stringResource(R.string.cards_due_on, shortDate(s.due))
-                            s.balancePayable < 0 -> stringResource(R.string.cards_paid_extra, Money.format(-s.balancePayable))
-                            dueTone == Tone.POSITIVE -> stringResource(R.string.cards_paid_in_full)
-                            s.payable == 0L -> stringResource(R.string.cards_nothing_due)
-                            days < 0 -> stringResource(R.string.cards_days_late, -days)
-                            days == 0L -> stringResource(R.string.cards_due_today)
-                            days == 1L -> stringResource(R.string.cards_due_tomorrow)
-                            else -> stringResource(R.string.cards_due_in_days, days)
-                        },
-                        style = KassaType.bodyStrong,
-                        color = if (Money.isHidden) Kassa.colors.ink2 else when (dueTone) { Tone.ATTENTION -> Kassa.colors.attention; Tone.POSITIVE -> Kassa.colors.positive; Tone.NEUTRAL -> Kassa.colors.ink2 },
-                    )
+                    // It opens the last statement on "Where it went".
+                    val lastStatementText = stringResource(R.string.cards_spending_open_statement)
+                    Row(
+                        Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
+                            .clickable(onClickLabel = lastStatementText, role = androidx.compose.ui.semantics.Role.Button) { onSpending(app.kassa.money.domain.CardSpending.LAST_STATEMENT) },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            when {
+                                Money.isHidden -> stringResource(R.string.cards_due_on, shortDate(s.due))
+                                s.balancePayable < 0 -> stringResource(R.string.cards_paid_extra, Money.format(-s.balancePayable))
+                                dueTone == Tone.POSITIVE -> stringResource(R.string.cards_paid_in_full)
+                                s.payable == 0L -> stringResource(R.string.cards_nothing_due)
+                                days < 0 -> stringResource(R.string.cards_days_late, -days)
+                                days == 0L -> stringResource(R.string.cards_due_today)
+                                days == 1L -> stringResource(R.string.cards_due_tomorrow)
+                                else -> stringResource(R.string.cards_due_in_days, days)
+                            },
+                            style = KassaType.bodyStrong,
+                            color = if (Money.isHidden) Kassa.colors.ink2 else when (dueTone) { Tone.ATTENTION -> Kassa.colors.attention; Tone.POSITIVE -> Kassa.colors.positive; Tone.NEUTRAL -> Kassa.colors.ink2 },
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        androidx.compose.material3.Icon(app.kassa.money.ui.activity.Chevron(left = false), null, tint = Kassa.colors.ink3, modifier = Modifier.padding(start = 2.dp).size(18.dp))
+                    }
                 }
                 DueTile(s.due, if (Money.isHidden) Tone.NEUTRAL else dueTone, large = true, caption = stringResource(R.string.cards_due))
             }
@@ -206,6 +219,7 @@ fun CardPage(
             Gap(14)
             PrimaryButton(if (s.payable > 0) stringResource(R.string.cards_pay_amount, Money.format(s.payable)) else stringResource(R.string.cards_record_a_payment), onPay)
         }
+        WhereItWentRow { onSpending(app.kassa.money.domain.CardSpending.LAST_STATEMENT) }
         app.kassa.money.ui.accounts.AccountStatus(ledger, a, closing)
         // Statement by statement: 0 is what's charged since the last statement, 1 the last statement, and so on back.
         var back by androidx.compose.runtime.saveable.rememberSaveable(id) { androidx.compose.runtime.mutableIntStateOf(0) }
@@ -244,6 +258,22 @@ fun CardPage(
             list.forEachIndexed { i, t -> TransactionRow(t, ledger, showDivider = i < list.lastIndex, noteOverride = dateNote(t), onClick = onEdit) }
         }
         Gap(24)
+    }
+}
+
+/** "Where it went": the one way into the card's spending page, under the hero and its Pay button. */
+@Composable
+private fun WhereItWentRow(onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).padding(horizontal = 4.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.cards_spending_title), style = KassaType.bodyStrong, color = Kassa.colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(R.string.cards_spending_row_detail), style = KassaType.small, color = Kassa.colors.ink2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        androidx.compose.material3.Icon(app.kassa.money.ui.activity.Chevron(left = false), null, tint = Kassa.colors.ink3)
     }
 }
 

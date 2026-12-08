@@ -33,6 +33,8 @@ sealed interface Page {
     /** A refund: the purchase picker first, then the refund's form (see `RefundPage`). Full screen like the entry page. */
     data class Refund(val start: app.kassa.money.ui.entry.RefundStart) : Page { override val besideList: Boolean get() = false }
     data class CardDetail(val accountId: Long) : Page
+    /** Where a card's money went: a statement, this cycle, 6 months or chosen dates ([range]), by category (see `CardSpending`). */
+    data class CardSpending(val accountId: Long, val range: app.kassa.money.domain.CardSpending.Range) : Page
     data class AccountDetail(val accountId: Long) : Page
     /** Edit an account or card: name, last 4 digits, statement days, balance and details. */
     data class EditAccount(val accountId: Long) : Page
